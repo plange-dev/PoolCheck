@@ -6,6 +6,7 @@ zwischen einem eigenen Ordner und einem Pool-Ordner."""
 __version__ = "1.0.0"
 
 APP_NAME = "PoolCheck"
+AUTOR = "plange-dev"
 
 # GitHub-Repository im Format "besitzer/name". Hieraus holt die Update-Funktion
 # die neueste Version (muss zu MyAppURL in installer/PoolCheck.iss passen).

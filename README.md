@@ -41,6 +41,25 @@ Das Repository muss **öffentlich** sein, sonst kann die Update-Funktion die Rel
 Die Adresse steht an zwei Stellen und muss dort übereinstimmen:
 `GITHUB_REPO` in `poolcheck/__init__.py` und `MyAppURL` in `installer/PoolCheck.iss`.
 
+## Zweige
+
+| Zweig | Zweck |
+|---|---|
+| `nightly` | Entwicklung: Neue Funktionen und Änderungen kommen hierher. Bei jedem Push laufen die Tests. |
+| `main` | Stabiler Stand. `nightly` wird per Pull Request nach `main` gemergt, wenn es fertig ist. Releases werden nur von `main` gebaut. |
+
+Ablauf:
+
+```bat
+git switch nightly
+:: ... Änderungen machen ...
+git commit -am "Neue Funktion"
+git push
+```
+
+Wenn `nightly` fertig ist: auf GitHub **Pull requests → New pull request**, `base: main` ← `compare: nightly`,
+Tests abwarten, **Merge**. Danach von `main` aus ein Release starten (siehe unten).
+
 ## Neue Version veröffentlichen
 
 Versionsnummern laufen automatisch fortlaufend: 1.0.0 → 1.0.1 → … → 1.0.9 → **1.1.0** → 1.1.1 → …
@@ -92,6 +111,7 @@ installer/PoolCheck.iss   Inno-Setup-Skript
 assets/icon.ico                 Programmsymbol
 build.bat                       Bauen: Nuitka + Inno Setup
 .github/workflows/build.yml     Automatischer Build und Release
+CONTRIBUTORS.md                 Mitwirkende
 ```
 
 ## Hinweise
@@ -99,3 +119,9 @@ build.bat                       Bauen: Nuitka + Inno Setup
 - Echte `.ildoc`-Dateien werden per `.gitignore` nicht ins Repository übernommen.
 - Mit Nuitka kompilierte Programme werden von Virenscannern manchmal fälschlich gemeldet.
   Abhilfe schafft eine Code-Signatur des Setups oder eine Freigabe durch die IT.
+
+## Mitwirkende
+
+- [@plange-dev](https://github.com/plange-dev): Projektleitung, Idee und Tests
+
+Siehe auch [CONTRIBUTORS.md](CONTRIBUTORS.md).

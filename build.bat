@@ -33,7 +33,7 @@ python -m nuitka ^
     --windows-console-mode=disable ^
     --windows-icon-from-ico=assets\icon.ico ^
     --include-data-files=assets\icon.ico=assets\icon.ico ^
-    --company-name="PoolCheck" ^
+    --company-name="plange-dev" ^
     --product-name="PoolCheck" ^
     --file-description="PoolCheck fuer Interleaf/QuickSilver-Dateien" ^
     --file-version=%VERSION% ^

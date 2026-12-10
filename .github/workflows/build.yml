@@ -7,13 +7,17 @@
 # auf main hochlädt. Das Setup wird gebaut und als GitHub-Release veröffentlicht.
 # Von dort holt sich das Programm seine Updates.
 #
+# Zweige: "nightly" ist der Entwicklungszweig (neue Funktionen, Tests bei jedem Push).
+# "main" ist der stabile Zweig; nightly wird per Pull Request nach main gemergt.
+# Releases werden nur von main aus gebaut.
+#
 # Alternativ startet auch ein selbst angelegter Tag (z. B. v1.2.0) den Build;
 # er muss dann zu __version__ in poolcheck/__init__.py passen.
 name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, nightly]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -57,7 +61,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
-          if ("${{ github.ref }}" -ne "refs/heads/main") { throw "Neue Versionen bitte vom Zweig main aus starten." }
+          if ("${{ github.ref }}" -ne "refs/heads/main") {
+            throw "Releases nur vom Zweig main. nightly zuerst per Pull Request nach main mergen."
+          }
           $v = python tools/version.py release
           if ($LASTEXITCODE -ne 0) { throw "Versionsnummer konnte nicht bestimmt werden." }
           Write-Host "Neue Version: $v"

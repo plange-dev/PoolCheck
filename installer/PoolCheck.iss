@@ -7,7 +7,7 @@
 #endif
 #define MyAppName "PoolCheck"
 #define MyAppExe "PoolCheck.exe"
-#define MyAppPublisher "PoolCheck"
+#define MyAppPublisher "plange-dev"
 ; Muss zu GITHUB_REPO in poolcheck/__init__.py passen
 #define MyAppURL "https://github.com/plange-dev/PoolCheck"
 

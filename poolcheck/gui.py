@@ -14,7 +14,7 @@ import webbrowser
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Optional
 
-from . import APP_NAME, GITHUB_REPO, __version__, core, export, ist_kompiliert, updater
+from . import APP_NAME, AUTOR, GITHUB_REPO, __version__, core, export, ist_kompiliert, updater
 from .einstellungen import Einstellungen, daten_ordner
 
 log = logging.getLogger(__name__)
@@ -608,7 +608,7 @@ class App(tk.Tk):
             f"Über {APP_NAME}",
             f"{APP_NAME} {__version__}\n\nVergleicht das Datum im Kopf-/Fußbereich von "
             f"Interleaf-/QuickSilver-Dateien mit den gleichnamigen Dateien im Pool.\n\n"
-            f"GitHub: {GITHUB_REPO}\nProtokoll: {os.path.join(daten_ordner(), 'protokoll.log')}",
+            f"Entwickelt von: {AUTOR}\nGitHub: https://github.com/{GITHUB_REPO}\nProtokoll: {os.path.join(daten_ordner(), 'protokoll.log')}",
             parent=self)
 
     def _beenden(self) -> None:
