@@ -3,7 +3,7 @@ zwischen einem eigenen Ordner und einem Pool-Ordner."""
 
 # Einzige Stelle für die Versionsnummer. Vor jedem Release erhöhen
 # und denselben Wert als Git-Tag verwenden (z. B. v1.0.0).
-__version__ = "1.0.2"
+__version__ = "1.0.3"
 
 APP_NAME = "PoolCheck"
 AUTOR = "plange-dev"
