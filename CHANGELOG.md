@@ -3,6 +3,7 @@
 ## Nächste Version
 - Mehrere Pool-Ordner angeben, damit nur gezielte Ordner durchsucht werden
 - Liegt eine Datei in mehreren Pool-Ordnern, zählt der obere; Hinweis in der Tabelle
+- Dateien ausschließen: Häkchen-Liste wie Excel-Filter oder Rechtsklick in der Tabelle (gilt bis Programmende)
 
 ## 1.0.0
 - Erste Version als Python-Programm mit Fenster

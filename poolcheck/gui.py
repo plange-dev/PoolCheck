@@ -60,7 +60,10 @@ class App(tk.Tk):
         self.einst = Einstellungen.laden()
         self.ergebnisse: list[core.Ergebnis] = []
         self._zeilen: list[core.Ergebnis] = []
-        self.letzte_ordner = ("", "")
+        self.letzte_ordner: tuple[str, list[str]] = ("", [])
+        # Ausgeschlossene Dateien (nur bis zum Schließen des Programms)
+        self.ausgeschlossen: set[str] = set()
+        self.letzte_anzahl_ausgeschlossen = 0
         self.nachrichten: "queue.Queue[tuple]" = queue.Queue()
         self.abbruch = threading.Event()
         self.arbeiter: Optional[threading.Thread] = None
@@ -137,6 +140,15 @@ class App(tk.Tk):
                              ("Nach unten", lambda: self._pool_verschieben(1))]:
             ttk.Button(knoepfe, text=text, command=befehl).pack(fill="x", pady=(0, 2))
 
+        auswahl = self.zeile_auswahl = ttk.Frame(oben)
+        auswahl.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        ttk.Button(auswahl, text="Dateien auswählen...", command=self._dateien_auswaehlen).pack(side="left")
+        self.lbl_ausgeschlossen = ttk.Label(auswahl)
+        self.lbl_ausgeschlossen.pack(side="left", padx=8)
+        self.btn_einschliessen = ttk.Button(auswahl, text="Alle wieder einschließen",
+                                            command=self._alle_einschliessen)
+        self._ausschluss_info()
+
         optionen = ttk.Frame(oben)
         optionen.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 0))
         ttk.Label(optionen, text="Dateiendungen:").pack(side="left")
@@ -151,9 +163,11 @@ class App(tk.Tk):
         ttk.Checkbutton(optionen, text="Nur Abweichungen zeigen", variable=self.var_nur_abw,
                         command=self._tabelle_fuellen).pack(side="left", padx=(12, 0))
 
-        self.btn_abbrechen = ttk.Button(optionen, text="Abbrechen", command=self.abbrechen, state="disabled")
+        self.btn_abbrechen = ttk.Button(self.zeile_auswahl, text="Abbrechen", command=self.abbrechen,
+                                        state="disabled")
         self.btn_abbrechen.pack(side="right")
-        self.btn_start = ttk.Button(optionen, text="Vergleichen", style="Start.TButton", command=self.starten)
+        self.btn_start = ttk.Button(self.zeile_auswahl, text="Vergleichen", style="Start.TButton",
+                                    command=self.starten)
         self.btn_start.pack(side="right", padx=6)
         self.bind("<Return>", lambda _e: self.starten())
 
@@ -175,15 +189,20 @@ class App(tk.Tk):
         mitte.rowconfigure(0, weight=1)
         mitte.columnconfigure(0, weight=1)
         self.tabelle.bind("<Double-1>", self._ordner_oeffnen)
+        self.kontext = tk.Menu(self, tearoff=False)
+        self.tabelle.bind("<Button-3>", self._kontextmenue)
+        self.tabelle.bind("<Delete>", lambda _e: self._zeilen_ausschliessen())
 
         # Ladebalken, Prozent, Status
         unten = ttk.Frame(self, padding=(12, 6, 12, 12))
         unten.pack(fill="x")
         unten.columnconfigure(0, weight=1)
-        self.balken = ttk.Progressbar(unten, mode="determinate", maximum=100)
-        self.balken.grid(row=0, column=0, sticky="ew", ipady=4)
-        self.lbl_prozent = ttk.Label(unten, text="0 %", width=6, anchor="e", style="Prozent.TLabel")
-        self.lbl_prozent.grid(row=0, column=1, padx=(8, 0))
+        balken_zeile = ttk.Frame(unten)
+        balken_zeile.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.balken = ttk.Progressbar(balken_zeile, mode="determinate", maximum=100)
+        self.balken.pack(side="left", fill="x", expand=True, ipady=4)
+        self.lbl_prozent = ttk.Label(balken_zeile, text="0 %", width=6, anchor="e", style="Prozent.TLabel")
+        self.lbl_prozent.pack(side="left", padx=(8, 0))
         self.var_info = tk.StringVar(value='Ordner auswählen und auf "Vergleichen" klicken. '
                                            "Doppelklick auf eine Zeile öffnet den Ordner der Datei.")
         ttk.Label(unten, textvariable=self.var_info).grid(row=1, column=0, sticky="w", pady=(6, 0))
@@ -305,17 +324,20 @@ class App(tk.Tk):
         self.configure(cursor="watch")
 
         self.letzte_ordner = (mein, pool)
+        self.letzte_anzahl_ausgeschlossen = len(self.ausgeschlossen)
         muster = core.endungen_aus_text(self.var_endungen.get())
         rekursiv = self.var_unter.get()
         self.arbeiter = threading.Thread(target=self._arbeit, args=(mein, pool, muster, rekursiv), daemon=True)
         self.arbeiter.start()
 
     def _arbeit(self, mein: str, pool: list[str], muster: list[str], rekursiv: bool) -> None:
+        ausschluss = set(self.ausgeschlossen)
         try:
             ergebnis = core.vergleiche(
                 mein, pool, muster, rekursiv,
                 fortschritt=lambda a, g, t: self.nachrichten.put(("fortschritt", a, g, t)),
                 abbruch=self.abbruch.is_set,
+                ausschliessen=ausschluss,
             )
             self.nachrichten.put(("fertig", ergebnis))
         except core.Abgebrochen:
@@ -408,7 +430,96 @@ class App(tk.Tk):
         self.sortierung = (schluessel, not rueckwaerts if alt == schluessel else False)
         self._tabelle_fuellen()
 
-    def _ordner_oeffnen(self, _event: tk.Event) -> None:
+    # ------------------------------------------------------- Ausschließen
+    def _ausschluss_info(self) -> None:
+        anzahl = len(self.ausgeschlossen)
+        if anzahl:
+            self.lbl_ausgeschlossen.configure(
+                text=f"{anzahl} Datei(en) ausgeschlossen – werden nicht geprüft.", foreground="#a15c00")
+            self.btn_einschliessen.pack(side="left")
+        else:
+            self.lbl_ausgeschlossen.configure(
+                text="Alle Dateien werden geprüft. Ausschließen: hier oder per Rechtsklick in der Tabelle.",
+                foreground="#666")
+            self.btn_einschliessen.pack_forget()
+
+    def _alle_einschliessen(self) -> None:
+        self.ausgeschlossen.clear()
+        self._ausschluss_info()
+        self.var_info.set("Alle Dateien sind wieder eingeschlossen. Zum Prüfen erneut auf „Vergleichen“ klicken.")
+
+    def _dateien_auswaehlen(self) -> None:
+        mein = self.var_mein.get().strip()
+        if not os.path.isdir(mein):
+            messagebox.showwarning(APP_NAME, 'Bitte zuerst einen gültigen Ordner für "Mein Ordner" auswählen.',
+                                   parent=self)
+            return
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        try:
+            dateien = core.dateien_finden(mein, self.var_unter.get(),
+                                          core.endungen_aus_text(self.var_endungen.get()))
+        except OSError as e:
+            messagebox.showerror(APP_NAME, f"Ordner kann nicht gelesen werden:\n{e}", parent=self)
+            return
+        finally:
+            self.configure(cursor="")
+        if not dateien:
+            messagebox.showinfo(APP_NAME, "In deinem Ordner wurden keine passenden Dateien gefunden.", parent=self)
+            return
+        dialog = DateiAuswahl(self, mein, dateien, self.ausgeschlossen)
+        self.wait_window(dialog)
+        if dialog.ergebnis is not None:
+            # Ausschlüsse aus anderen Ordnern bleiben erhalten
+            gezeigt = {core.pfad_schluessel(p) for p in dateien}
+            wieder_drin = (self.ausgeschlossen & gezeigt) - dialog.ergebnis
+            self.ausgeschlossen = (self.ausgeschlossen - gezeigt) | dialog.ergebnis
+            self._ausschluss_info()
+            self._ergebnisse_ohne_ausgeschlossene()
+            if wieder_drin and self.ergebnisse:
+                self.var_info.set(f"{len(wieder_drin)} Datei(en) wieder eingeschlossen. "
+                                  "Zum Prüfen erneut auf „Vergleichen“ klicken.")
+
+    def _ergebnisse_ohne_ausgeschlossene(self) -> None:
+        """Entfernt ausgeschlossene Dateien aus dem aktuellen Ergebnis (Tabelle und Export)."""
+        if not self.ergebnisse:
+            return
+        vorher = len(self.ergebnisse)
+        self.ergebnisse = [e for e in self.ergebnisse if core.pfad_schluessel(e.pfad) not in self.ausgeschlossen]
+        if len(self.ergebnisse) != vorher:
+            self._tabelle_fuellen()
+            self.var_info.set(f"{vorher - len(self.ergebnisse)} Datei(en) ausgeblendet und ausgeschlossen. "
+                              f"{len(self.ergebnisse)} Datei(en) in der Liste.")
+
+    def _ausgewaehlte_zeilen(self) -> list[core.Ergebnis]:
+        return [self._zeilen[int(i)] for i in self.tabelle.selection()]
+
+    def _kontextmenue(self, event: tk.Event) -> None:
+        zeile = self.tabelle.identify_row(event.y)
+        if not zeile:
+            return
+        if zeile not in self.tabelle.selection():
+            self.tabelle.selection_set(zeile)
+        self.tabelle.focus(zeile)
+        anzahl = len(self.tabelle.selection())
+        self.kontext.delete(0, "end")
+        self.kontext.add_command(label=f"Ausschließen ({anzahl} Datei{'en' if anzahl > 1 else ''})",
+                                 command=self._zeilen_ausschliessen)
+        self.kontext.add_command(label="Ordner im Explorer öffnen", command=lambda: self._ordner_oeffnen(None))
+        try:
+            self.kontext.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.kontext.grab_release()
+
+    def _zeilen_ausschliessen(self) -> None:
+        zeilen = self._ausgewaehlte_zeilen()
+        if not zeilen:
+            return
+        self.ausgeschlossen |= {core.pfad_schluessel(e.pfad) for e in zeilen}
+        self._ausschluss_info()
+        self._ergebnisse_ohne_ausgeschlossene()
+
+    def _ordner_oeffnen(self, _event: Optional[tk.Event]) -> None:
         auswahl = self.tabelle.focus()
         if not auswahl or os.name != "nt":
             return
@@ -440,7 +551,8 @@ class App(tk.Tk):
         self.var_format.set(next(n for n, e in export.FORMATE if e == endung))
         self._einstellungen_merken()
         try:
-            export.exportiere(self.ergebnisse, pfad, *self.letzte_ordner)
+            export.exportiere(self.ergebnisse, pfad, *self.letzte_ordner,
+                              ausgeschlossen=self.letzte_anzahl_ausgeschlossen)
         except PermissionError:
             messagebox.showerror(APP_NAME, "Speichern fehlgeschlagen: Die Datei ist vermutlich noch in einem "
                                  "anderen Programm (z. B. Excel) geöffnet. Bitte dort schließen und erneut "
@@ -507,6 +619,124 @@ class App(tk.Tk):
     def report_callback_exception(self, exc, val, tb) -> None:  # type: ignore[override]
         log.error("Unerwarteter Fehler:\n%s", "".join(traceback.format_exception(exc, val, tb)))
         messagebox.showerror(APP_NAME, f"Unerwarteter Fehler: {val}\n\nDetails stehen im Protokoll.", parent=self)
+
+
+class DateiAuswahl(tk.Toplevel):
+    """Liste aller Dateien mit Häkchen, wie der Filter in Excel. Haken weg = wird nicht geprüft."""
+
+    AN, AUS = "☑", "☐"
+
+    def __init__(self, app: App, basis: str, dateien: list[str], ausgeschlossen: set[str]) -> None:
+        super().__init__(app)
+        self.title("Dateien auswählen")
+        self.geometry("760x560")
+        self.minsize(520, 360)
+        self.transient(app)
+        self.grab_set()
+        self.ergebnis: Optional[set[str]] = None
+
+        # schluessel -> [pfad, angehakt, anzeige_name, unterordner]
+        self.eintraege: dict[str, list] = {}
+        for pfad in sorted(dateien, key=lambda p: os.path.basename(p).lower()):
+            schluessel = core.pfad_schluessel(pfad)
+            unter = os.path.relpath(os.path.dirname(pfad), basis)
+            self.eintraege[schluessel] = [pfad, schluessel not in ausgeschlossen, os.path.basename(pfad),
+                                          "" if unter == "." else unter]
+
+        rahmen = ttk.Frame(self, padding=12)
+        rahmen.pack(fill="both", expand=True)
+        ttk.Label(rahmen, text="Haken entfernen = Datei wird nicht geprüft und nicht angezeigt.\n"
+                               "Klick auf eine Zeile oder Leertaste schaltet um. "
+                               "„Alle“, „Keine“, „Umkehren“ gelten für die Suchtreffer.").pack(anchor="w")
+
+        suche = ttk.Frame(rahmen)
+        suche.pack(fill="x", pady=(8, 4))
+        ttk.Label(suche, text="Suchen:").pack(side="left")
+        self.var_suche = tk.StringVar()
+        eingabe = ttk.Entry(suche, textvariable=self.var_suche)
+        eingabe.pack(side="left", fill="x", expand=True, padx=6)
+        self.var_suche.trace_add("write", lambda *_: self._fuellen())
+        for text, befehl in [("Alle", lambda: self._setzen(True)), ("Keine", lambda: self._setzen(False)),
+                             ("Umkehren", lambda: self._setzen(None))]:
+            ttk.Button(suche, text=text, command=befehl).pack(side="left", padx=(0, 4))
+
+        liste = ttk.Frame(rahmen)
+        liste.pack(fill="both", expand=True)
+        self.baum = ttk.Treeview(liste, columns=("haken", "datei", "ordner"), show="headings", selectmode="extended")
+        self.baum.heading("haken", text="")
+        self.baum.heading("datei", text="Datei")
+        self.baum.heading("ordner", text="Unterordner")
+        self.baum.column("haken", width=34, stretch=False, anchor="center")
+        self.baum.column("datei", width=330)
+        self.baum.column("ordner", width=330)
+        self.baum.tag_configure("aus", foreground="#999")
+        scroll = ttk.Scrollbar(liste, orient="vertical", command=self.baum.yview)
+        self.baum.configure(yscrollcommand=scroll.set)
+        self.baum.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="left", fill="y")
+        self.baum.bind("<ButtonRelease-1>", self._klick)
+        self.baum.bind("<space>", lambda _e: self._umschalten(self.baum.selection()))
+
+        unten = ttk.Frame(rahmen)
+        unten.pack(fill="x", pady=(8, 0))
+        self.lbl_zaehler = ttk.Label(unten)
+        self.lbl_zaehler.pack(side="left")
+        ttk.Button(unten, text="Abbrechen", command=self.destroy).pack(side="right")
+        ttk.Button(unten, text="OK", command=self._ok).pack(side="right", padx=6)
+        self.bind("<Escape>", lambda _e: self.destroy())
+
+        self._fuellen()
+        eingabe.focus_set()
+
+    def _sichtbar(self) -> list[str]:
+        suche = self.var_suche.get().strip().lower()
+        return [s for s, (_p, _a, name, unter) in self.eintraege.items()
+                if not suche or suche in name.lower() or suche in unter.lower()]
+
+    def _fuellen(self) -> None:
+        self.baum.delete(*self.baum.get_children())
+        for schluessel in self._sichtbar():
+            _pfad, an, name, unter = self.eintraege[schluessel]
+            self.baum.insert("", "end", iid=schluessel, values=(self.AN if an else self.AUS, name, unter),
+                             tags=() if an else ("aus",))
+        self._zaehler()
+
+    def _zeile_zeigen(self, schluessel: str) -> None:
+        _pfad, an, name, unter = self.eintraege[schluessel]
+        if self.baum.exists(schluessel):
+            self.baum.item(schluessel, values=(self.AN if an else self.AUS, name, unter),
+                           tags=() if an else ("aus",))
+
+    def _zaehler(self) -> None:
+        aus = sum(1 for e in self.eintraege.values() if not e[1])
+        self.lbl_zaehler.configure(text=f"{len(self.eintraege) - aus} von {len(self.eintraege)} Dateien "
+                                        f"werden geprüft, {aus} ausgeschlossen.")
+
+    def _umschalten(self, schluessel_liste) -> None:
+        for schluessel in schluessel_liste:
+            self.eintraege[schluessel][1] = not self.eintraege[schluessel][1]
+            self._zeile_zeigen(schluessel)
+        self._zaehler()
+
+    def _klick(self, event: tk.Event) -> None:
+        if self.baum.identify_region(event.x, event.y) != "cell":
+            return
+        zeile = self.baum.identify_row(event.y)
+        # Mit Strg/Umschalt wird nur markiert, ein einfacher Klick schaltet um
+        if zeile and not (event.state & 0x0005):
+            self._umschalten([zeile])
+
+    def _setzen(self, wert: Optional[bool]) -> None:
+        """Wirkt nur auf die gerade sichtbaren (gefilterten) Dateien, wie in Excel."""
+        for schluessel in self._sichtbar():
+            eintrag = self.eintraege[schluessel]
+            eintrag[1] = (not eintrag[1]) if wert is None else wert
+            self._zeile_zeigen(schluessel)
+        self._zaehler()
+
+    def _ok(self) -> None:
+        self.ergebnis = {s for s, e in self.eintraege.items() if not e[1]}
+        self.destroy()
 
 
 class UpdateDialog(tk.Toplevel):

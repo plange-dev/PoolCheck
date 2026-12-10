@@ -54,8 +54,8 @@ def _vergleich_zeilen(ergebnisse: list[core.Ergebnis]) -> list[tuple[list[Wert],
               e.status, e.hinweis, e.pfad, e.pool_pfad], e.status) for e in ergebnisse]
 
 
-def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[str, list[str]]
-                       ) -> list[tuple[str, Wert]]:
+def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[str, list[str]],
+                       ausgeschlossen: int = 0) -> list[tuple[str, Wert]]:
     pool_liste = [pool] if isinstance(pool, str) else list(pool)
     pool_zeilen: list[tuple[str, Wert]] = [
         ("Pool-Ordner" if i == 0 else "", ordner) for i, ordner in enumerate(pool_liste or [""])
@@ -67,20 +67,21 @@ def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[s
         ("Mein Ordner", mein),
     ] + pool_zeilen + [
         ("Dateien gesamt", len(ergebnisse)),
-    ] + [(status, zaehler.get(status, 0)) for status in FARBEN]
+    ] + [(status, zaehler.get(status, 0)) for status in FARBEN] + (
+        [("Ausgeschlossen", f"{ausgeschlossen} Datei(en), nicht geprüft")] if ausgeschlossen else [])
 
 
 def exportiere(ergebnisse: Iterable[core.Ergebnis], pfad: str, mein_ordner: str = "",
-               pool_ordner: Union[str, list[str]] = "") -> None:
+               pool_ordner: Union[str, list[str]] = "", ausgeschlossen: int = 0) -> None:
     """Speichert im Format passend zur Endung von pfad."""
     endung = os.path.splitext(pfad)[1].lower()
     ergebnisse = list(ergebnisse)
     if endung == ".xlsx":
-        _xlsx(ergebnisse, pfad, mein_ordner, pool_ordner)
+        _xlsx(ergebnisse, pfad, mein_ordner, pool_ordner, ausgeschlossen)
     elif endung == ".csv":
         _csv(ergebnisse, pfad)
     elif endung == ".ods":
-        _ods(ergebnisse, pfad, mein_ordner, pool_ordner)
+        _ods(ergebnisse, pfad, mein_ordner, pool_ordner, ausgeschlossen)
     else:
         raise UnbekanntesFormat(f"Unbekanntes Format: {endung or '(keine Endung)'}")
 
@@ -96,7 +97,8 @@ def _csv(ergebnisse: list[core.Ergebnis], pfad: str) -> None:
 
 
 # ------------------------------------------------------------------ XLSX
-def _xlsx(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str, list[str]]) -> None:
+def _xlsx(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str, list[str]],
+          ausgeschlossen: int = 0) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -124,7 +126,7 @@ def _xlsx(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str
     ws.auto_filter.ref = f"A1:{get_column_letter(len(SPALTEN))}{ws.max_row}"
 
     info = wb.create_sheet("Übersicht")
-    for name, wert in _uebersicht_zeilen(ergebnisse, mein, pool):
+    for name, wert in _uebersicht_zeilen(ergebnisse, mein, pool, ausgeschlossen):
         info.append([name, wert])
         a, b = info.cell(info.max_row, 1), info.cell(info.max_row, 2)
         a.font = Font(bold=True)
@@ -163,7 +165,8 @@ def _ods_zelle(wert: Wert, stil: str = "", datum_stil: str = "") -> str:
     return f'<table:table-cell office:value-type="string"{attr}><text:p>{text}</text:p></table:table-cell>'
 
 
-def _ods(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str, list[str]]) -> None:
+def _ods(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str, list[str]],
+         ausgeschlossen: int = 0) -> None:
     status_nr = {status: f"s{i}" for i, status in enumerate(FARBEN)}
     stile = [
         '<number:date-style style:name="Ndatum"><number:day number:style="long"/><number:text>.</number:text>'
@@ -216,7 +219,7 @@ def _ods(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str,
     # Blatt "Übersicht"
     teile.append('<table:table table:name="Übersicht"><table:table-column table:style-name="coA"/>'
                  '<table:table-column table:style-name="coB"/>')
-    for name, wert in _uebersicht_zeilen(ergebnisse, mein, pool):
+    for name, wert in _uebersicht_zeilen(ergebnisse, mein, pool, ausgeschlossen):
         stil = status_nr[name] + "f" if name in status_nr else "fett"
         teile.append("<table:table-row>" + _ods_zelle(name, stil) + _ods_zelle(wert)
                      + "</table:table-row>")

@@ -166,3 +166,34 @@ def test_alte_einstellungen_mit_einem_pool_ordner(tmp_path, monkeypatch):
     ordner.mkdir()
     (ordner / "einstellungen.json").write_text(json.dumps({"pool_ordner": "P:/pool"}), encoding="utf-8")
     assert einstellungen.Einstellungen.laden().pool_ordner == ["P:/pool"]
+
+
+def test_ausgeschlossene_dateien_werden_nicht_geprueft(tmp_path):
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    (mein / "unter").mkdir(parents=True)
+    pool.mkdir()
+    for name in ("a.ildoc", "b.ildoc"):
+        (mein / name).write_bytes(datei(b"01.01.20"))
+        (pool / name).write_bytes(datei(b"01.01.20"))
+    (mein / "unter" / "c.ildoc").write_bytes(datei(b"01.01.20"))
+
+    gelesen = []
+    original = core.datum_aus_datei
+    core.datum_aus_datei = lambda p: (gelesen.append(p), original(p))[1]
+    try:
+        ergebnis = core.vergleiche(str(mein), [str(pool)], ["*.ildoc"],
+                                   ausschliessen=[str(mein / "b.ildoc"), str(mein / "unter" / "c.ildoc")])
+    finally:
+        core.datum_aus_datei = original
+    assert [e.datei for e in ergebnis] == ["a.ildoc"]
+    assert not any("b.ildoc" in p and "mein" in p for p in gelesen)   # gar nicht erst gelesen
+
+
+def test_export_zeigt_anzahl_ausgeschlossen(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"], ausgeschlossen=3)
+    werte = {r[0].value: r[1].value for r in load_workbook(pfad)["Übersicht"].iter_rows()}
+    assert werte["Ausgeschlossen"] == "3 Datei(en), nicht geprüft"

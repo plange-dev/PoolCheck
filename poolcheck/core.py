@@ -183,7 +183,7 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
         if fortschritt:
             fortschritt(0, 0, text)
         for pfad in dateien_finden(ordner, rekursiv, muster, fortschritt, abbruch, text):
-            schluessel = os.path.normcase(os.path.abspath(pfad))
+            schluessel = pfad_schluessel(pfad)
             if schluessel in gesehen:
                 continue
             gesehen.add(schluessel)
@@ -191,13 +191,20 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
     return index
 
 
+def pfad_schluessel(pfad: str) -> str:
+    """Vergleichbare Form eines Pfads (Windows: ohne Groß-/Kleinschreibung)."""
+    return os.path.normcase(os.path.abspath(pfad))
+
+
 def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: list[str],
                rekursiv: bool = True,
                fortschritt: Optional[Fortschritt] = None,
-               abbruch: Optional[Abbruch] = None) -> list[Ergebnis]:
+               abbruch: Optional[Abbruch] = None,
+               ausschliessen: Optional[Iterable[str]] = None) -> list[Ergebnis]:
     """Vergleicht jede Datei in mein_ordner mit der gleichnamigen Datei in den Pool-Ordnern.
 
     Liegt eine Datei in mehreren Pool-Ordnern, zählt die aus dem ersten Ordner der Liste.
+    Dateien in ausschliessen (Pfade aus mein_ordner) werden übersprungen.
     """
     melde = fortschritt or (lambda a, g, t: None)
     if isinstance(pool_ordner, str):
@@ -206,6 +213,9 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
 
     melde(0, 0, "Suche Dateien in deinem Ordner ...")
     meine = dateien_finden(mein_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien in deinem Ordner ...")
+    if ausschliessen:
+        ohne = {pfad_schluessel(p) for p in ausschliessen}
+        meine = [p for p in meine if pfad_schluessel(p) not in ohne]
     gesamt = len(meine)
 
     ergebnisse: list[Ergebnis] = []

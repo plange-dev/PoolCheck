@@ -4,6 +4,7 @@ Vergleicht das Datum im Kopf-/Fußbereich von Interleaf-/QuickSilver-Dateien (`*
 in deinem Ordner mit den gleichnamigen Dateien im Pool.
 
 - Liest das Datum aus den Feldern **„X:Datum“** und **„Erstellt:am“** (z. B. `06.10.16`)
+- Dateien per Häkchen-Liste oder Rechtsklick ausschließen
 - Mehrere Pool-Ordner möglich: nur die gewählten Ordner werden durchsucht
 - Farbige Tabelle: grün = gleich, rot = Pool ist neuer, gelb = deine Datei ist neuer
 - Ladebalken mit Prozentanzeige, Abbrechen jederzeit möglich
@@ -21,6 +22,10 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
    Pool-Ordnern, zählt der obere Ordner; die Reihenfolge lässt sich mit **Nach oben/unten** ändern.
 4. Auf **Vergleichen** klicken.
 5. Ein Doppelklick auf eine Zeile öffnet den Ordner der Datei im Explorer.
+   **Dateien ausschließen:** Mit **Dateien auswählen...** erscheint eine Liste mit Häkchen wie beim
+   Filter in Excel; Haken weg = Datei wird nicht geprüft. Oder in der Tabelle Zeilen markieren und
+   per Rechtsklick (oder Entf-Taste) **Ausschließen**. Ausgeschlossene Dateien werden beim nächsten
+   Vergleich übersprungen und nicht exportiert. Das gilt nur bis zum Schließen des Programms.
 6. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
 
 Updates: Beim Start prüft das Programm, ob es eine neuere Version gibt (abschaltbar unter
