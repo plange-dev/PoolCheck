@@ -1,0 +1,2 @@
+# Wird vom Programm selbst gebraucht.
+openpyxl>=3.1

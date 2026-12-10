@@ -1,0 +1,238 @@
+"""Kernlogik: Datum aus Interleaf-/QuickSilver-Dateien lesen und Ordner vergleichen.
+
+Interleaf speichert das Datum im Kopf-/Fußbereich in den Feldern "X:Datum" und
+"Erstellt:am", z. B. als "06.10.16". Manche Zeichen im Text sind mit einem
+Zusatz-Bit (+128) markiert; Ziffern und Punkte werden vor der Suche zurückgewandelt.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import fnmatch
+import os
+import re
+from dataclasses import dataclass
+from typing import Callable, Iterable, Optional
+
+# --- Status-Texte -----------------------------------------------------------
+GLEICH = "Gleich"
+POOL_NEUER = "Pool ist neuer"
+MEINE_NEUER = "Meine ist neuer"
+NICHT_IM_POOL = "Nicht im Pool"
+KEIN_DATUM = "Kein Datum gefunden"
+
+# --- Suchmuster ---------------------------------------------------------------
+# Markierte Ziffern (0xB0–0xB9) und markierten Punkt (0xAE) zurückwandeln.
+_ENTMARKIEREN = bytes.maketrans(bytes(range(0xB0, 0xBA)) + b"\xae", b"0123456789.")
+
+# 1. Vorrang: Datum direkt hinter den Datumsfeldern im Kopf-/Fußbereich.
+_FELD_RE = re.compile(
+    rb"(?:X:Datum|Erstellt:am)[\s\S]{0,200}?(?<![\d.])(\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2}))(?!\d)"
+)
+# 2. Ersatz: irgendein Datum TT.MM.JJ in der Datei.
+_KURZ_RE = re.compile(rb"(?<![\d.])(\d{1,2}\.\d{1,2}\.\d{2})(?!\d)")
+_DATUM_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})$")
+
+
+@dataclass
+class DatumsInfo:
+    text: Optional[str] = None        # gefundenes Datum wie in der Datei, z. B. "06.10.16"
+    datum: Optional[dt.date] = None
+    hinweis: str = ""                 # z. B. "Mehrere Daten: ..."
+    fehler: str = ""                  # Grund, falls kein Datum gefunden wurde
+
+
+@dataclass
+class Ergebnis:
+    datei: str
+    mein_datum: str
+    pool_datum: str
+    status: str
+    hinweis: str
+    pfad: str
+    pool_pfad: str = ""
+
+
+# Fortschritt: (aktuell, gesamt, text). gesamt == 0 heißt: Anzahl noch unbekannt.
+Fortschritt = Callable[[int, int, str], None]
+Abbruch = Callable[[], bool]
+
+
+class Abgebrochen(Exception):
+    """Der Vergleich wurde vom Benutzer abgebrochen."""
+
+
+def parse_datum(text: str) -> Optional[dt.date]:
+    """'06.10.16' oder '06.10.2016' -> date. Jahre 80–99 -> 19xx, 00–79 -> 20xx."""
+    m = _DATUM_RE.match(text)
+    if not m:
+        return None
+    tag, monat, jahr = (int(g) for g in m.groups())
+    if jahr < 100:
+        jahr += 1900 if jahr >= 80 else 2000
+    try:
+        return dt.date(jahr, monat, tag)
+    except ValueError:
+        return None
+
+
+def finde_datum(daten: bytes) -> DatumsInfo:
+    """Sucht das eingetragene Datum im Inhalt einer Interleaf-Datei."""
+    daten = daten.translate(_ENTMARKIEREN)
+    treffer = [m.group(1) for m in _FELD_RE.finditer(daten)]
+    if not treffer:
+        treffer = [m.group(1) for m in _KURZ_RE.finditer(daten)]
+
+    gefunden: dict[dt.date, str] = {}
+    for roh in treffer:
+        text = roh.decode("ascii")
+        datum = parse_datum(text)
+        if datum:
+            gefunden.setdefault(datum, text)
+
+    if gefunden:
+        daten_sortiert = sorted(gefunden)
+        neuestes = daten_sortiert[-1]
+        hinweis = ""
+        if len(daten_sortiert) > 1:
+            hinweis = "Mehrere Daten: " + ", ".join(gefunden[d] for d in daten_sortiert)
+        return DatumsInfo(gefunden[neuestes], neuestes, hinweis)
+
+    feld = b"X:Datum" in daten or b"Erstellt:am" in daten
+    grund = "Datumsfeld vorhanden, aber leer" if feld else "kein Datumsfeld"
+    return DatumsInfo(fehler=f"gelesen ({len(daten) // 1024} KB), {grund}")
+
+
+def _lange_pfade(pfad: str) -> list[str]:
+    """Pfad plus Windows-Variante für Pfade über 260 Zeichen."""
+    if os.name != "nt" or pfad.startswith("\\\\?\\"):
+        return [pfad]
+    voll = os.path.abspath(pfad)
+    if voll.startswith("\\\\"):
+        return [pfad, "\\\\?\\UNC\\" + voll[2:]]
+    return [pfad, "\\\\?\\" + voll]
+
+
+def lese_datei(pfad: str) -> bytes:
+    """Liest eine Datei, auch wenn sie in einem anderen Programm geöffnet ist."""
+    letzter_fehler: Optional[OSError] = None
+    for variante in _lange_pfade(pfad):
+        try:
+            with open(variante, "rb") as f:
+                return f.read()
+        except OSError as e:
+            letzter_fehler = e
+    assert letzter_fehler is not None
+    raise letzter_fehler
+
+
+def datum_aus_datei(pfad: str) -> DatumsInfo:
+    try:
+        daten = lese_datei(pfad)
+    except OSError as e:
+        return DatumsInfo(fehler=f"nicht lesbar: {e.strerror or e}")
+    if not daten:
+        return DatumsInfo(fehler="Datei ist leer")
+    return finde_datum(daten)
+
+
+def endungen_aus_text(text: str) -> list[str]:
+    """'*.ildoc; *.doc' -> ['*.ildoc', '*.doc']; leer -> ['*']"""
+    teile = [t for t in re.split(r"[;,\s]+", text) if t]
+    return teile or ["*"]
+
+
+def _passt(name: str, muster: Iterable[str]) -> bool:
+    name = name.lower()
+    return any(fnmatch.fnmatchcase(name, m.lower()) for m in muster)
+
+
+def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
+                   fortschritt: Optional[Fortschritt] = None,
+                   abbruch: Optional[Abbruch] = None,
+                   beschreibung: str = "") -> list[str]:
+    ergebnis: list[str] = []
+
+    def pruefe_abbruch() -> None:
+        if abbruch and abbruch():
+            raise Abgebrochen()
+
+    if rekursiv:
+        for wurzel, _ordner, dateien in os.walk(ordner):
+            pruefe_abbruch()
+            for name in dateien:
+                if _passt(name, muster):
+                    ergebnis.append(os.path.join(wurzel, name))
+            if fortschritt:
+                fortschritt(0, 0, f"{beschreibung} ({len(ergebnis)} gefunden)")
+    else:
+        with os.scandir(ordner) as it:
+            for eintrag in it:
+                if eintrag.is_file() and _passt(eintrag.name, muster):
+                    ergebnis.append(eintrag.path)
+    return ergebnis
+
+
+def vergleiche(mein_ordner: str, pool_ordner: str, muster: list[str], rekursiv: bool = True,
+               fortschritt: Optional[Fortschritt] = None,
+               abbruch: Optional[Abbruch] = None) -> list[Ergebnis]:
+    """Vergleicht jede Datei in mein_ordner mit der gleichnamigen Datei im Pool."""
+    melde = fortschritt or (lambda a, g, t: None)
+
+    melde(0, 0, "Suche Dateien im Pool ...")
+    pool_index: dict[str, str] = {}
+    for pfad in dateien_finden(pool_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien im Pool ..."):
+        pool_index.setdefault(os.path.basename(pfad).lower(), pfad)
+
+    melde(0, 0, "Suche Dateien in deinem Ordner ...")
+    meine = dateien_finden(mein_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien in deinem Ordner ...")
+    gesamt = len(meine)
+
+    ergebnisse: list[Ergebnis] = []
+    for nr, pfad in enumerate(meine, start=1):
+        if abbruch and abbruch():
+            raise Abgebrochen()
+        name = os.path.basename(pfad)
+        melde(nr - 1, gesamt, f"Prüfe Datei {nr} von {gesamt}: {name}")
+        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower())))
+
+    melde(gesamt, gesamt, "Fertig.")
+    return ergebnisse
+
+
+def vergleiche_datei(mein_pfad: str, pool_pfad: Optional[str]) -> Ergebnis:
+    name = os.path.basename(mein_pfad)
+    meins = datum_aus_datei(mein_pfad)
+    hinweise: list[str] = []
+    pool: Optional[DatumsInfo] = None
+
+    if not pool_pfad:
+        status = NICHT_IM_POOL
+    else:
+        pool = datum_aus_datei(pool_pfad)
+        if not meins.datum or not pool.datum:
+            status = KEIN_DATUM
+            if not meins.datum:
+                hinweise.append("Meine Datei: " + meins.fehler)
+            if not pool.datum:
+                hinweise.append("Pool-Datei: " + pool.fehler)
+        elif meins.datum == pool.datum:
+            status = GLEICH
+        elif meins.datum < pool.datum:
+            status = POOL_NEUER
+        else:
+            status = MEINE_NEUER
+
+    if meins.hinweis:
+        hinweise.append("Meine: " + meins.hinweis)
+    if pool and pool.hinweis:
+        hinweise.append("Pool: " + pool.hinweis)
+
+    return Ergebnis(
+        datei=name,
+        mein_datum=meins.text or "-",
+        pool_datum=(pool.text if pool and pool.text else "-"),
+        status=status,
+        hinweis=" | ".join(hinweise),
+        pfad=mein_pfad,
+        pool_pfad=pool_pfad or "",
+    )

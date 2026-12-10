@@ -1,0 +1,85 @@
+# PoolCheck
+
+Vergleicht das Datum im Kopf-/Fußbereich von Interleaf-/QuickSilver-Dateien (`*.ildoc`)
+in deinem Ordner mit den gleichnamigen Dateien im Pool.
+
+- Liest das Datum aus den Feldern **„X:Datum“** und **„Erstellt:am“** (z. B. `06.10.16`)
+- Farbige Tabelle: grün = gleich, rot = Pool ist neuer, gelb = deine Datei ist neuer
+- Ladebalken mit Prozentanzeige, Abbrechen jederzeit möglich
+- Liste speichern als Excel (.xlsx), CSV (.csv) oder OpenDocument (.ods, z. B. LibreOffice), mit Farben und Übersichtsblatt
+- Sucht beim Start nach Updates auf GitHub und installiert sie auf Wunsch
+
+## Für Anwender
+
+1. Unter **Releases** die neueste `PoolCheck_Setup_x.y.z.exe` herunterladen und ausführen.
+   Es sind keine Administratorrechte nötig.
+2. Programm starten, „Mein Ordner“ und „Pool-Ordner“ auswählen und auf **Vergleichen** klicken.
+3. Ein Doppelklick auf eine Zeile öffnet den Ordner der Datei im Explorer.
+4. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
+
+Updates: Beim Start prüft das Programm, ob es eine neuere Version gibt (abschaltbar unter
+*Hilfe*). Manuell: *Hilfe → Nach Updates suchen*.
+
+Einstellungen und Protokoll liegen in `%APPDATA%\PoolCheck`.
+
+## Repository
+
+Quellcode und Releases: https://github.com/plange-dev/PoolCheck
+
+Das Repository muss **öffentlich** sein, sonst kann die Update-Funktion die Releases nicht abrufen.
+Die Adresse steht an zwei Stellen und muss dort übereinstimmen:
+`GITHUB_REPO` in `poolcheck/__init__.py` und `MyAppURL` in `installer/PoolCheck.iss`.
+
+## Neue Version veröffentlichen
+
+1. In `poolcheck/__init__.py` die Version erhöhen, z. B. `__version__ = "1.1.0"`.
+2. Änderung in `CHANGELOG.md` notieren.
+3. Committen, Tag setzen und hochladen:
+   ```bat
+   git commit -am "Version 1.1.0"
+   git tag v1.1.0
+   git push
+   git push origin v1.1.0
+   ```
+
+GitHub Actions (`.github/workflows/build.yml`) testet dann, kompiliert mit Nuitka, baut das Setup
+mit Inno Setup und veröffentlicht es als Release. Der Tag muss zur Versionsnummer passen,
+sonst bricht der Build ab. Alle installierten Programme bieten danach das Update an.
+
+## Lokal entwickeln und bauen
+
+Voraussetzungen unter Windows:
+- **Python 3.12** von python.org (nicht aus dem Microsoft Store, damit Nuitka und tkinter funktionieren)
+- **Inno Setup 6**: https://jrsoftware.org/isdl.php
+- Ein C-Compiler: Nuitka lädt beim ersten Lauf selbst einen herunter (MinGW), alternativ Visual Studio Build Tools.
+
+```bat
+python -m pip install -r requirements-dev.txt
+python PoolCheck.py        :: aus dem Quellcode starten
+python -m pytest                 :: Tests
+build.bat                        :: exe + Setup bauen -> dist\
+```
+
+## Aufbau
+
+```
+PoolCheck.py              Startdatei (wird zur .exe kompiliert)
+poolcheck/
+  __init__.py                   Versionsnummer, GitHub-Repository
+  core.py                       Datum lesen und Ordner vergleichen
+  export.py                     Speichern als .xlsx, .csv oder .ods
+  updater.py                    Update über GitHub Releases
+  gui.py                        Fenster (tkinter)
+  einstellungen.py              Zuletzt benutzte Ordner merken
+tests/                          Tests (pytest)
+installer/PoolCheck.iss   Inno-Setup-Skript
+assets/icon.ico                 Programmsymbol
+build.bat                       Bauen: Nuitka + Inno Setup
+.github/workflows/build.yml     Automatischer Build und Release
+```
+
+## Hinweise
+
+- Echte `.ildoc`-Dateien werden per `.gitignore` nicht ins Repository übernommen.
+- Mit Nuitka kompilierte Programme werden von Virenscannern manchmal fälschlich gemeldet.
+  Abhilfe schafft eine Code-Signatur des Setups oder eine Freigabe durch die IT.

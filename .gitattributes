@@ -1,0 +1,4 @@
+# Windows-Dateien immer mit CRLF auschecken
+*.bat text eol=crlf
+*.iss text eol=crlf
+*.ico binary

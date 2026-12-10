@@ -1,0 +1,5 @@
+# Einstellungen für die Tests (python -m pytest).
+# Die Versionsnummer steht in poolcheck/__init__.py.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

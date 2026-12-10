@@ -1,0 +1,4 @@
+# Zum Bauen und Testen. Enthält auch die Pakete des Programms.
+-r requirements.txt
+nuitka>=2.4
+pytest>=8

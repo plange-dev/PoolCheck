@@ -1,0 +1,127 @@
+"""Tests für die Datumssuche. Start: python -m pytest"""
+import datetime as dt
+
+from poolcheck import core, updater
+
+# Nachbildung des Aufbaus echter Interleaf-Dateien (Binärformat)
+VORLAGE = (b"\x88OPS\x00\x00\x00\x0f ... Erstellt:am\x00\x04\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x02\x04"
+           b"TT.MM.J\xca\x04\x00 ... ")
+KOPF = (b"X:Datum\x00\x12\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x02\x12\x0c1.1 - 1\x00%s\x04\x00"
+        b"(lisp-set-implementation \"Interleaf Lisp\" \"2.0\")")
+FUSS = (b"Erstellt:am\x00\x11\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x02\x11\x0c1.1 - 1\x00%s\x04\x00")
+
+
+def datei(kopf: bytes, fuss: bytes | None = None) -> bytes:
+    return VORLAGE + KOPF % kopf + b" ... " + FUSS % (fuss or kopf)
+
+
+def test_normales_datum():
+    info = core.finde_datum(datei(b"06.10.16"))
+    assert info.text == "06.10.16"
+    assert info.datum == dt.date(2016, 10, 6)
+    assert info.hinweis == ""
+
+
+def test_platzhalter_wird_ignoriert():
+    info = core.finde_datum(VORLAGE)
+    assert info.datum is None
+    assert "Datumsfeld vorhanden, aber leer" in info.fehler
+
+
+def test_markierte_ziffer_und_punkt():
+    # "17.01.25" mit markierter "5" (0xB5) und markiertem Punkt (0xAE)
+    info = core.finde_datum(datei(b"17.01\xae2\xb5"))
+    assert info.text == "17.01.25"
+
+
+def test_unterschiedliche_daten_nimmt_neuestes():
+    info = core.finde_datum(datei(b"15.11.26", b"01.12.26"))
+    assert info.text == "01.12.26"
+    assert "15.11.26" in info.hinweis
+
+
+def test_vierstelliges_jahr_und_alte_jahre():
+    assert core.parse_datum("01.12.2026") == dt.date(2026, 12, 1)
+    assert core.parse_datum("01.12.98") == dt.date(1998, 12, 1)
+    assert core.parse_datum("31.02.24") is None
+
+
+def test_kein_datumsfeld():
+    info = core.finde_datum(b"irgendwas ohne Datum")
+    assert "kein Datumsfeld" in info.fehler
+
+
+def test_vergleich_ordner(tmp_path):
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    (pool / "unter").mkdir(parents=True)
+    mein.mkdir()
+    (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "unter" / "A.ildoc").write_bytes(datei(b"06.10.16"))
+    (mein / "b.ildoc").write_bytes(datei(b"01.01.20"))
+    (pool / "b.ildoc").write_bytes(datei(b"01.01.21"))
+    (mein / "c.ildoc").write_bytes(datei(b"01.01.20"))
+    (mein / "ignorieren.txt").write_bytes(b"x")
+
+    ergebnis = {e.datei: e.status for e in core.vergleiche(str(mein), str(pool), ["*.ildoc"])}
+    assert ergebnis == {"a.ildoc": core.GLEICH, "b.ildoc": core.POOL_NEUER, "c.ildoc": core.NICHT_IM_POOL}
+
+
+ERGEBNISSE = [
+    core.Ergebnis("a.ildoc", "06.10.16", "06.10.16", core.GLEICH, "", "C:/a.ildoc", "P:/a.ildoc"),
+    core.Ergebnis("b.ildoc", "01.01.20", "-", core.NICHT_IM_POOL, "Hinweis <&> Ä", "C:/b.ildoc"),
+]
+
+
+def test_export_xlsx(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", "P:/pool")
+    wb = load_workbook(pfad)
+    ws = wb["Vergleich"]
+    assert ws["A1"].value == "Datei"
+    assert ws["B2"].value.date() == dt.date(2016, 10, 6)   # echtes Datum
+    assert ws["C3"].value == "-"
+    assert ws["D2"].fill.fgColor.rgb.endswith("D4EDDA")
+    assert wb["Übersicht"]["B5"].value == 2
+
+
+def test_export_csv(tmp_path):
+    from poolcheck import export
+
+    pfad = tmp_path / "x.csv"
+    export.exportiere(ERGEBNISSE, str(pfad))
+    zeilen = pfad.read_text(encoding="utf-8-sig").splitlines()
+    assert zeilen[0].startswith("Datei;Mein Datum")
+    assert zeilen[1].startswith("a.ildoc;06.10.2016;06.10.2016;Gleich")
+
+
+def test_export_ods(tmp_path):
+    import zipfile
+    import xml.dom.minidom
+    from poolcheck import export
+
+    pfad = tmp_path / "x.ods"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", "P:/pool")
+    with zipfile.ZipFile(pfad) as z:
+        assert z.namelist()[0] == "mimetype"
+        assert z.read("mimetype") == b"application/vnd.oasis.opendocument.spreadsheet"
+        inhalt = z.read("content.xml").decode("utf-8")
+    xml.dom.minidom.parseString(inhalt)          # gültiges XML
+    assert 'office:date-value="2016-10-06"' in inhalt
+    assert "Hinweis &lt;&amp;&gt; Ä" in inhalt
+
+
+def test_export_unbekanntes_format(tmp_path):
+    import pytest
+    from poolcheck import export
+
+    with pytest.raises(export.UnbekanntesFormat):
+        export.exportiere(ERGEBNISSE, str(tmp_path / "x.pdf"))
+
+
+def test_versionsvergleich():
+    assert updater.ist_neuer("v1.10.0", "1.9.3")
+    assert not updater.ist_neuer("v1.0.0", "1.0.0")
+    assert updater.version_tupel("v2.1.0-beta") == (2, 1, 0)
