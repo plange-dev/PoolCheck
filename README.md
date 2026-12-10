@@ -4,6 +4,7 @@ Vergleicht das Datum im Kopf-/Fußbereich von Interleaf-/QuickSilver-Dateien (`*
 in deinem Ordner mit den gleichnamigen Dateien im Pool.
 
 - Liest das Datum aus den Feldern **„X:Datum“** und **„Erstellt:am“** (z. B. `06.10.16`)
+- Mehrere Pool-Ordner möglich: nur die gewählten Ordner werden durchsucht
 - Farbige Tabelle: grün = gleich, rot = Pool ist neuer, gelb = deine Datei ist neuer
 - Ladebalken mit Prozentanzeige, Abbrechen jederzeit möglich
 - Liste speichern als Excel (.xlsx), CSV (.csv) oder OpenDocument (.ods, z. B. LibreOffice), mit Farben und Übersichtsblatt
@@ -13,9 +14,14 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
 
 1. Unter **Releases** die neueste `PoolCheck_Setup_x.y.z.exe` herunterladen und ausführen.
    Es sind keine Administratorrechte nötig.
-2. Programm starten, „Mein Ordner“ und „Pool-Ordner“ auswählen und auf **Vergleichen** klicken.
-3. Ein Doppelklick auf eine Zeile öffnet den Ordner der Datei im Explorer.
-4. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
+2. Programm starten und „Mein Ordner“ auswählen.
+3. Unter „Pool-Ordner“ mit **Hinzufügen...** gezielt die Ordner wählen, die durchsucht werden sollen.
+   Mehrere Ordner sind möglich. Mit **Pfad einfügen...** lassen sich Pfade auch eintippen
+   oder aus der Zwischenablage einfügen (mehrere getrennt durch `;`). Liegt eine Datei in mehreren
+   Pool-Ordnern, zählt der obere Ordner; die Reihenfolge lässt sich mit **Nach oben/unten** ändern.
+4. Auf **Vergleichen** klicken.
+5. Ein Doppelklick auf eine Zeile öffnet den Ordner der Datei im Explorer.
+6. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
 
 Updates: Beim Start prüft das Programm, ob es eine neuere Version gibt (abschaltbar unter
 *Hilfe*). Manuell: *Hilfe → Nach Updates suchen*.

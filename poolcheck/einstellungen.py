@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 
 from . import APP_NAME
 
@@ -18,7 +18,7 @@ def daten_ordner() -> str:
 @dataclass
 class Einstellungen:
     mein_ordner: str = ""
-    pool_ordner: str = ""
+    pool_ordner: list[str] = field(default_factory=list)
     endungen: str = "*.ildoc"
     unterordner: bool = True
     nur_abweichungen: bool = False
@@ -33,7 +33,14 @@ class Einstellungen:
         except (OSError, ValueError):
             return cls()
         bekannt = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in roh.items() if k in bekannt})
+        werte = {k: v for k, v in roh.items() if k in bekannt}
+        # Ältere Versionen speicherten nur einen Pool-Ordner als Text
+        pool = werte.get("pool_ordner", [])
+        if isinstance(pool, str):
+            werte["pool_ordner"] = [pool] if pool else []
+        elif not isinstance(pool, list):
+            werte["pool_ordner"] = []
+        return cls(**werte)
 
     def speichern(self) -> None:
         try:

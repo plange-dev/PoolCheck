@@ -54,19 +54,24 @@ def _vergleich_zeilen(ergebnisse: list[core.Ergebnis]) -> list[tuple[list[Wert],
               e.status, e.hinweis, e.pfad, e.pool_pfad], e.status) for e in ergebnisse]
 
 
-def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: str) -> list[tuple[str, Wert]]:
+def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[str, list[str]]
+                       ) -> list[tuple[str, Wert]]:
+    pool_liste = [pool] if isinstance(pool, str) else list(pool)
+    pool_zeilen: list[tuple[str, Wert]] = [
+        ("Pool-Ordner" if i == 0 else "", ordner) for i, ordner in enumerate(pool_liste or [""])
+    ]
     zaehler = Counter(e.status for e in ergebnisse)
     return [
         ("Erstellt am", dt.datetime.now().replace(microsecond=0)),
         ("Programm", f"{APP_NAME} {__version__}"),
         ("Mein Ordner", mein),
-        ("Pool-Ordner", pool),
+    ] + pool_zeilen + [
         ("Dateien gesamt", len(ergebnisse)),
     ] + [(status, zaehler.get(status, 0)) for status in FARBEN]
 
 
 def exportiere(ergebnisse: Iterable[core.Ergebnis], pfad: str, mein_ordner: str = "",
-               pool_ordner: str = "") -> None:
+               pool_ordner: Union[str, list[str]] = "") -> None:
     """Speichert im Format passend zur Endung von pfad."""
     endung = os.path.splitext(pfad)[1].lower()
     ergebnisse = list(ergebnisse)
@@ -91,7 +96,7 @@ def _csv(ergebnisse: list[core.Ergebnis], pfad: str) -> None:
 
 
 # ------------------------------------------------------------------ XLSX
-def _xlsx(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: str) -> None:
+def _xlsx(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str, list[str]]) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -158,7 +163,7 @@ def _ods_zelle(wert: Wert, stil: str = "", datum_stil: str = "") -> str:
     return f'<table:table-cell office:value-type="string"{attr}><text:p>{text}</text:p></table:table-cell>'
 
 
-def _ods(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: str) -> None:
+def _ods(ergebnisse: list[core.Ergebnis], pfad: str, mein: str, pool: Union[str, list[str]]) -> None:
     status_nr = {status: f"s{i}" for i, status in enumerate(FARBEN)}
     stile = [
         '<number:date-style style:name="Ndatum"><number:day number:style="long"/><number:text>.</number:text>'

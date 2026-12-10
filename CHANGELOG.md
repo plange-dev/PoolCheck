@@ -1,5 +1,9 @@
 # Änderungen
 
+## Nächste Version
+- Mehrere Pool-Ordner angeben, damit nur gezielte Ordner durchsucht werden
+- Liegt eine Datei in mehreren Pool-Ordnern, zählt der obere; Hinweis in der Tabelle
+
 ## 1.0.0
 - Erste Version als Python-Programm mit Fenster
 - Datum aus den Feldern „X:Datum“ und „Erstellt:am“ (Kopf-/Fußbereich), auch mit markierten Zeichen

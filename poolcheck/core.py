@@ -11,7 +11,7 @@ import fnmatch
 import os
 import re
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Optional, Union
 
 # --- Status-Texte -----------------------------------------------------------
 GLEICH = "Gleich"
@@ -172,16 +172,37 @@ def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
     return ergebnis
 
 
-def vergleiche(mein_ordner: str, pool_ordner: str, muster: list[str], rekursiv: bool = True,
+def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[str],
+                         fortschritt: Optional[Fortschritt] = None,
+                         abbruch: Optional[Abbruch] = None) -> dict[str, list[str]]:
+    """Dateiname (klein) -> alle Fundstellen in den Pool-Ordnern, in der Reihenfolge der Ordner."""
+    index: dict[str, list[str]] = {}
+    gesehen: set[str] = set()   # gleiche Datei nicht doppelt, falls sich Ordner überschneiden
+    for nr, ordner in enumerate(pool_ordner, start=1):
+        text = f"Suche Dateien im Pool ({nr} von {len(pool_ordner)}): {ordner}"
+        if fortschritt:
+            fortschritt(0, 0, text)
+        for pfad in dateien_finden(ordner, rekursiv, muster, fortschritt, abbruch, text):
+            schluessel = os.path.normcase(os.path.abspath(pfad))
+            if schluessel in gesehen:
+                continue
+            gesehen.add(schluessel)
+            index.setdefault(os.path.basename(pfad).lower(), []).append(pfad)
+    return index
+
+
+def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: list[str],
+               rekursiv: bool = True,
                fortschritt: Optional[Fortschritt] = None,
                abbruch: Optional[Abbruch] = None) -> list[Ergebnis]:
-    """Vergleicht jede Datei in mein_ordner mit der gleichnamigen Datei im Pool."""
-    melde = fortschritt or (lambda a, g, t: None)
+    """Vergleicht jede Datei in mein_ordner mit der gleichnamigen Datei in den Pool-Ordnern.
 
-    melde(0, 0, "Suche Dateien im Pool ...")
-    pool_index: dict[str, str] = {}
-    for pfad in dateien_finden(pool_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien im Pool ..."):
-        pool_index.setdefault(os.path.basename(pfad).lower(), pfad)
+    Liegt eine Datei in mehreren Pool-Ordnern, zählt die aus dem ersten Ordner der Liste.
+    """
+    melde = fortschritt or (lambda a, g, t: None)
+    if isinstance(pool_ordner, str):
+        pool_ordner = [pool_ordner]
+    pool_index = pool_index_erstellen(pool_ordner, rekursiv, muster, melde, abbruch)
 
     melde(0, 0, "Suche Dateien in deinem Ordner ...")
     meine = dateien_finden(mein_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien in deinem Ordner ...")
@@ -193,17 +214,23 @@ def vergleiche(mein_ordner: str, pool_ordner: str, muster: list[str], rekursiv: 
             raise Abgebrochen()
         name = os.path.basename(pfad)
         melde(nr - 1, gesamt, f"Prüfe Datei {nr} von {gesamt}: {name}")
-        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower())))
+        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower(), [])))
 
     melde(gesamt, gesamt, "Fertig.")
     return ergebnisse
 
 
-def vergleiche_datei(mein_pfad: str, pool_pfad: Optional[str]) -> Ergebnis:
+def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) -> Ergebnis:
+    if isinstance(pool_pfade, str):
+        pool_pfade = [pool_pfade]
+    pool_pfade = pool_pfade or []
+    pool_pfad = pool_pfade[0] if pool_pfade else None
     name = os.path.basename(mein_pfad)
     meins = datum_aus_datei(mein_pfad)
     hinweise: list[str] = []
     pool: Optional[DatumsInfo] = None
+    if len(pool_pfade) > 1:
+        hinweise.append(f"{len(pool_pfade)}× im Pool, verwendet: {os.path.dirname(pool_pfad)}")
 
     if not pool_pfad:
         status = NICHT_IM_POOL

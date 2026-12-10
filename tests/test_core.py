@@ -125,3 +125,44 @@ def test_versionsvergleich():
     assert updater.ist_neuer("v1.10.0", "1.9.3")
     assert not updater.ist_neuer("v1.0.0", "1.0.0")
     assert updater.version_tupel("v2.1.0-beta") == (2, 1, 0)
+
+
+def test_mehrere_pool_ordner(tmp_path):
+    mein = tmp_path / "mein"
+    pool_a, pool_b, nicht_gewaehlt = tmp_path / "pool" / "A", tmp_path / "pool" / "B", tmp_path / "pool" / "C"
+    for o in (mein, pool_a, pool_b, nicht_gewaehlt):
+        o.mkdir(parents=True)
+    (mein / "x.ildoc").write_bytes(datei(b"01.01.20"))
+    (mein / "y.ildoc").write_bytes(datei(b"01.01.20"))
+    (mein / "z.ildoc").write_bytes(datei(b"01.01.20"))
+    (pool_a / "x.ildoc").write_bytes(datei(b"01.01.20"))     # A steht oben: zählt
+    (pool_b / "x.ildoc").write_bytes(datei(b"05.05.25"))
+    (pool_b / "y.ildoc").write_bytes(datei(b"02.02.22"))
+    (nicht_gewaehlt / "z.ildoc").write_bytes(datei(b"01.01.20"))  # wird nicht durchsucht
+
+    ergebnis = {e.datei: e for e in core.vergleiche(str(mein), [str(pool_a), str(pool_b)], ["*.ildoc"])}
+    assert ergebnis["x.ildoc"].status == core.GLEICH
+    assert "2× im Pool" in ergebnis["x.ildoc"].hinweis
+    assert ergebnis["y.ildoc"].status == core.POOL_NEUER
+    assert ergebnis["z.ildoc"].status == core.NICHT_IM_POOL
+
+
+def test_ueberlappende_pool_ordner_zaehlen_nicht_doppelt(tmp_path):
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    (pool / "unter").mkdir(parents=True)
+    mein.mkdir()
+    (mein / "x.ildoc").write_bytes(datei(b"01.01.20"))
+    (pool / "unter" / "x.ildoc").write_bytes(datei(b"01.01.20"))
+    e = core.vergleiche(str(mein), [str(pool), str(pool / "unter")], ["*.ildoc"])[0]
+    assert e.status == core.GLEICH and e.hinweis == ""
+
+
+def test_alte_einstellungen_mit_einem_pool_ordner(tmp_path, monkeypatch):
+    import json
+    from poolcheck import einstellungen
+
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    ordner = tmp_path / "PoolCheck"
+    ordner.mkdir()
+    (ordner / "einstellungen.json").write_text(json.dumps({"pool_ordner": "P:/pool"}), encoding="utf-8")
+    assert einstellungen.Einstellungen.laden().pool_ordner == ["P:/pool"]

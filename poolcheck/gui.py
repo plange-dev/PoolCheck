@@ -5,12 +5,13 @@ import datetime as dt
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 import tkinter as tk
 import traceback
 import webbrowser
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Optional
 
 from . import APP_NAME, GITHUB_REPO, __version__, core, export, ist_kompiliert, updater
@@ -47,8 +48,8 @@ class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(f"{APP_NAME} {__version__}: Meine Dateien gegen Pool")
-        self.geometry("1000x680")
-        self.minsize(760, 480)
+        self.geometry("1000x760")
+        self.minsize(760, 560)
         icon = _ressource("icon.ico")
         if icon and os.name == "nt":
             try:
@@ -106,12 +107,35 @@ class App(tk.Tk):
         oben.columnconfigure(1, weight=1)
 
         self.var_mein = tk.StringVar(value=self.einst.mein_ordner)
-        self.var_pool = tk.StringVar(value=self.einst.pool_ordner)
-        for zeile, (text, var) in enumerate([("Mein Ordner:", self.var_mein), ("Pool-Ordner:", self.var_pool)]):
-            ttk.Label(oben, text=text).grid(row=zeile, column=0, sticky="w", pady=3)
-            ttk.Entry(oben, textvariable=var).grid(row=zeile, column=1, sticky="ew", padx=6, pady=3)
-            ttk.Button(oben, text="Durchsuchen...", command=lambda v=var: self._ordner_waehlen(v)
-                       ).grid(row=zeile, column=2, pady=3)
+        ttk.Label(oben, text="Mein Ordner:").grid(row=0, column=0, sticky="w", pady=3)
+        ttk.Entry(oben, textvariable=self.var_mein).grid(row=0, column=1, sticky="ew", padx=6, pady=3)
+        ttk.Button(oben, text="Durchsuchen...", command=lambda: self._ordner_waehlen(self.var_mein)
+                   ).grid(row=0, column=2, sticky="ew", pady=3)
+
+        # Pool-Ordner: mehrere gezielte Ordner statt eines großen Oberordners
+        ttk.Label(oben, text="Pool-Ordner:").grid(row=1, column=0, sticky="nw", pady=(6, 3))
+        liste = ttk.Frame(oben)
+        liste.grid(row=1, column=1, sticky="ew", padx=6, pady=3)
+        liste.columnconfigure(0, weight=1)
+        self.pool_liste = tk.Listbox(liste, height=4, selectmode="extended", activestyle="none",
+                                     exportselection=False)
+        self.pool_liste.grid(row=0, column=0, sticky="ew")
+        pool_scroll = ttk.Scrollbar(liste, orient="vertical", command=self.pool_liste.yview)
+        pool_scroll.grid(row=0, column=1, sticky="ns")
+        self.pool_liste.configure(yscrollcommand=pool_scroll.set)
+        for ordner in self.einst.pool_ordner:
+            self.pool_liste.insert("end", ordner)
+        self.pool_liste.bind("<Delete>", lambda _e: self._pool_entfernen())
+        self.lbl_pool_info = ttk.Label(liste, foreground="#666")
+        self.lbl_pool_info.grid(row=1, column=0, sticky="w")
+        self._pool_info()
+
+        knoepfe = ttk.Frame(oben)
+        knoepfe.grid(row=1, column=2, sticky="new", pady=3)
+        for text, befehl in [("Hinzufügen...", self._pool_hinzufuegen), ("Pfad einfügen...", self._pool_einfuegen),
+                             ("Entfernen", self._pool_entfernen), ("Nach oben", lambda: self._pool_verschieben(-1)),
+                             ("Nach unten", lambda: self._pool_verschieben(1))]:
+            ttk.Button(knoepfe, text=text, command=befehl).pack(fill="x", pady=(0, 2))
 
         optionen = ttk.Frame(oben)
         optionen.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 0))
@@ -182,9 +206,72 @@ class App(tk.Tk):
         if ordner:
             var.set(os.path.normpath(ordner))
 
+    # ------------------------------------------------------------ Pool-Ordner
+    def _pool_ordner(self) -> list[str]:
+        return [str(p) for p in self.pool_liste.get(0, "end")]
+
+    def _pool_info(self) -> None:
+        anzahl = self.pool_liste.size()
+        text = ("Noch kein Pool-Ordner. Mit „Hinzufügen...“ gezielt die Ordner wählen, die durchsucht werden sollen."
+                if anzahl == 0 else
+                f"{anzahl} Ordner. Liegt eine Datei in mehreren, zählt der obere Ordner.")
+        self.lbl_pool_info.configure(text=text)
+
+    def _pool_aufnehmen(self, pfade: list[str]) -> None:
+        vorhanden = {os.path.normcase(p) for p in self._pool_ordner()}
+        for pfad in pfade:
+            pfad = os.path.normpath(pfad.strip().strip('"'))
+            if pfad and pfad != "." and os.path.normcase(pfad) not in vorhanden:
+                self.pool_liste.insert("end", pfad)
+                vorhanden.add(os.path.normcase(pfad))
+        self._pool_info()
+
+    def _pool_hinzufuegen(self) -> None:
+        letzte = self._pool_ordner()
+        start = os.path.dirname(letzte[-1]) if letzte and os.path.isdir(os.path.dirname(letzte[-1])) else None
+        ordner = filedialog.askdirectory(parent=self, initialdir=start, title="Pool-Ordner hinzufügen")
+        if ordner:
+            self._pool_aufnehmen([ordner])
+
+    def _pool_einfuegen(self) -> None:
+        """Einen oder mehrere Pfade eintippen oder einfügen, getrennt durch ; oder Zeilenumbruch."""
+        vorschlag = ""
+        try:
+            vorschlag = self.clipboard_get()
+        except tk.TclError:
+            pass
+        if len(vorschlag) > 2000 or not re.search(r"[\\/]", vorschlag):
+            vorschlag = ""
+        text = simpledialog.askstring(
+            "Pool-Ordner einfügen",
+            "Pfad(e) eingeben, mehrere getrennt durch ; oder Zeilenumbruch:\n"
+            "z. B. \\\\server\\pool\\Baugruppe A; \\\\server\\pool\\Baugruppe B",
+            initialvalue=vorschlag.replace("\r", "").replace("\n", "; "), parent=self)
+        if text:
+            self._pool_aufnehmen(re.split(r"[;\n]+", text))
+
+    def _pool_entfernen(self) -> None:
+        for index in reversed(self.pool_liste.curselection()):
+            self.pool_liste.delete(index)
+        self._pool_info()
+
+    def _pool_verschieben(self, richtung: int) -> None:
+        auswahl = list(self.pool_liste.curselection())
+        if not auswahl:
+            return
+        if (richtung < 0 and auswahl[0] == 0) or (richtung > 0 and auswahl[-1] == self.pool_liste.size() - 1):
+            return
+        for index in (auswahl if richtung < 0 else reversed(auswahl)):
+            text = self.pool_liste.get(index)
+            self.pool_liste.delete(index)
+            self.pool_liste.insert(index + richtung, text)
+        self.pool_liste.selection_clear(0, "end")
+        for index in auswahl:
+            self.pool_liste.selection_set(index + richtung)
+
     def _einstellungen_merken(self) -> None:
         self.einst.mein_ordner = self.var_mein.get().strip()
-        self.einst.pool_ordner = self.var_pool.get().strip()
+        self.einst.pool_ordner = self._pool_ordner()
         self.einst.endungen = self.var_endungen.get().strip() or "*"
         self.einst.unterordner = self.var_unter.get()
         self.einst.nur_abweichungen = self.var_nur_abw.get()
@@ -195,12 +282,17 @@ class App(tk.Tk):
     def starten(self) -> None:
         if self.arbeiter and self.arbeiter.is_alive():
             return
-        mein, pool = self.var_mein.get().strip(), self.var_pool.get().strip()
+        mein, pool = self.var_mein.get().strip(), self._pool_ordner()
         if not os.path.isdir(mein):
             messagebox.showwarning(APP_NAME, 'Bitte einen gültigen Ordner für "Mein Ordner" auswählen.', parent=self)
             return
-        if not os.path.isdir(pool):
-            messagebox.showwarning(APP_NAME, "Bitte einen gültigen Pool-Ordner auswählen.", parent=self)
+        if not pool:
+            messagebox.showwarning(APP_NAME, "Bitte mindestens einen Pool-Ordner hinzufügen.", parent=self)
+            return
+        fehlend = [p for p in pool if not os.path.isdir(p)]
+        if fehlend:
+            messagebox.showwarning(APP_NAME, "Diese Pool-Ordner gibt es nicht oder sie sind nicht erreichbar:\n\n"
+                                   + "\n".join(fehlend), parent=self)
             return
         self._einstellungen_merken()
 
@@ -218,7 +310,7 @@ class App(tk.Tk):
         self.arbeiter = threading.Thread(target=self._arbeit, args=(mein, pool, muster, rekursiv), daemon=True)
         self.arbeiter.start()
 
-    def _arbeit(self, mein: str, pool: str, muster: list[str], rekursiv: bool) -> None:
+    def _arbeit(self, mein: str, pool: list[str], muster: list[str], rekursiv: bool) -> None:
         try:
             ergebnis = core.vergleiche(
                 mein, pool, muster, rekursiv,
