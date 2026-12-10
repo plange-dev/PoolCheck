@@ -17,8 +17,7 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
    Es sind keine Administratorrechte nötig.
 2. Programm starten und „Mein Ordner“ auswählen.
 3. Unter „Pool-Ordner“ mit **Hinzufügen...** gezielt die Ordner wählen, die durchsucht werden sollen.
-   Mehrere Ordner sind möglich. Mit **Pfad einfügen...** lassen sich Pfade auch eintippen
-   oder aus der Zwischenablage einfügen (mehrere getrennt durch `;`). Liegt eine Datei in mehreren
+   Für jeden weiteren Ordner erneut **Hinzufügen...** klicken. Liegt eine Datei in mehreren
    Pool-Ordnern, zählt der obere Ordner; die Reihenfolge lässt sich mit **Nach oben/unten** ändern.
 4. Auf **Vergleichen** klicken.
 5. Ein Doppelklick auf eine Zeile öffnet den Ordner der Datei im Explorer.

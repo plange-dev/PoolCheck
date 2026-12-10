@@ -197,3 +197,9 @@ def test_export_zeigt_anzahl_ausgeschlossen(tmp_path):
     export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"], ausgeschlossen=3)
     werte = {r[0].value: r[1].value for r in load_workbook(pfad)["Übersicht"].iter_rows()}
     assert werte["Ausgeschlossen"] == "3 Datei(en), nicht geprüft"
+
+
+def test_ods_zeigt_datum_und_uhrzeit():
+    from poolcheck import export
+    zelle = export._ods_zelle(dt.datetime(2026, 12, 10, 14, 5))
+    assert "<text:p>10.12.2026 14:05</text:p>" in zelle

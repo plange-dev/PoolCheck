@@ -5,13 +5,12 @@ import datetime as dt
 import logging
 import os
 import queue
-import re
 import sys
 import threading
 import tkinter as tk
 import traceback
 import webbrowser
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import Optional
 
 from . import APP_NAME, AUTOR, GITHUB_REPO, __version__, core, export, ist_kompiliert, updater
@@ -135,7 +134,7 @@ class App(tk.Tk):
 
         knoepfe = ttk.Frame(oben)
         knoepfe.grid(row=1, column=2, sticky="new", pady=3)
-        for text, befehl in [("Hinzufügen...", self._pool_hinzufuegen), ("Pfad einfügen...", self._pool_einfuegen),
+        for text, befehl in [("Hinzufügen...", self._pool_hinzufuegen),
                              ("Entfernen", self._pool_entfernen), ("Nach oben", lambda: self._pool_verschieben(-1)),
                              ("Nach unten", lambda: self._pool_verschieben(1))]:
             ttk.Button(knoepfe, text=text, command=befehl).pack(fill="x", pady=(0, 2))
@@ -203,9 +202,11 @@ class App(tk.Tk):
         self.balken.pack(side="left", fill="x", expand=True, ipady=4)
         self.lbl_prozent = ttk.Label(balken_zeile, text="0 %", width=6, anchor="e", style="Prozent.TLabel")
         self.lbl_prozent.pack(side="left", padx=(8, 0))
-        self.var_info = tk.StringVar(value='Ordner auswählen und auf "Vergleichen" klicken. '
-                                           "Doppelklick auf eine Zeile öffnet den Ordner der Datei.")
-        ttk.Label(unten, textvariable=self.var_info).grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self.var_info = tk.StringVar(value="Ordner auswählen und auf „Vergleichen“ klicken.")
+        # width=1: Der Text bekommt nur den freien Platz und wird notfalls abgeschnitten,
+        # statt in „Format:“ hineinzulaufen.
+        ttk.Label(unten, textvariable=self.var_info, width=1).grid(row=1, column=0, sticky="ew", pady=(6, 0),
+                                                                   padx=(0, 12))
         speichern = ttk.Frame(unten)
         speichern.grid(row=1, column=1, sticky="e", pady=(6, 0))
         ttk.Label(speichern, text="Format:").pack(side="left")
@@ -251,23 +252,6 @@ class App(tk.Tk):
         ordner = filedialog.askdirectory(parent=self, initialdir=start, title="Pool-Ordner hinzufügen")
         if ordner:
             self._pool_aufnehmen([ordner])
-
-    def _pool_einfuegen(self) -> None:
-        """Einen oder mehrere Pfade eintippen oder einfügen, getrennt durch ; oder Zeilenumbruch."""
-        vorschlag = ""
-        try:
-            vorschlag = self.clipboard_get()
-        except tk.TclError:
-            pass
-        if len(vorschlag) > 2000 or not re.search(r"[\\/]", vorschlag):
-            vorschlag = ""
-        text = simpledialog.askstring(
-            "Pool-Ordner einfügen",
-            "Pfad(e) eingeben, mehrere getrennt durch ; oder Zeilenumbruch:\n"
-            "z. B. \\\\server\\pool\\Baugruppe A; \\\\server\\pool\\Baugruppe B",
-            initialvalue=vorschlag.replace("\r", "").replace("\n", "; "), parent=self)
-        if text:
-            self._pool_aufnehmen(re.split(r"[;\n]+", text))
 
     def _pool_entfernen(self) -> None:
         for index in reversed(self.pool_liste.curselection()):
@@ -579,8 +563,9 @@ class App(tk.Tk):
                 self.after(0, lambda: self._update_gefunden(info, still))
             except updater.UpdateFehler as e:
                 log.info("Update-Prüfung: %s", e)
+                text = str(e)   # e existiert nach dem except-Block nicht mehr
                 if not still:
-                    self.after(0, lambda: messagebox.showwarning(APP_NAME, str(e), parent=self))
+                    self.after(0, lambda: messagebox.showwarning(APP_NAME, text, parent=self))
         threading.Thread(target=pruefen, daemon=True).start()
 
     def _update_gefunden(self, info: Optional[updater.UpdateInfo], still: bool) -> None:
