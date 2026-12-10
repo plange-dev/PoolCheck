@@ -1,6 +1,12 @@
 # Änderungen
 
-## Nächste Version
+## 1.0.2 (in Entwicklung, nightly)
+- „Pfad einfügen...“ entfernt; Pool-Ordner werden nur noch über „Hinzufügen...“ ausgewählt
+- Behoben: Fehlermeldung bei „Nach Updates suchen“ führte zu einem Programmfehler
+- Behoben: In .ods-Dateien stand bei „Erstellt am“ kein lesbares Datum
+- Statuszeile läuft nicht mehr in die Formatauswahl hinein
+
+## 1.0.1
 - Mehrere Pool-Ordner angeben, damit nur gezielte Ordner durchsucht werden
 - Liegt eine Datei in mehreren Pool-Ordnern, zählt der obere; Hinweis in der Tabelle
 - Dateien ausschließen: Häkchen-Liste wie Excel-Filter oder Rechtsklick in der Tabelle (gilt bis Programmende)

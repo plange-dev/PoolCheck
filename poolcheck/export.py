@@ -155,7 +155,7 @@ def _ods_zelle(wert: Wert, stil: str = "", datum_stil: str = "") -> str:
     if isinstance(wert, dt.datetime):
         anzeige = wert.strftime("%d.%m.%Y %H:%M")
         return (f'<table:table-cell office:value-type="date" office:date-value="{wert.isoformat()}"'
-                ' table:style-name="zeit"><text:p>{anzeige}</text:p></table:table-cell>')
+                f' table:style-name="zeit"><text:p>{anzeige}</text:p></table:table-cell>')
     if isinstance(wert, dt.date):
         return (f'<table:table-cell office:value-type="date" office:date-value="{wert.isoformat()}"'
                 f' table:style-name="{datum_stil or "d"}"><text:p>{wert:%d.%m.%Y}</text:p></table:table-cell>')
