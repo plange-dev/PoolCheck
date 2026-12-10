@@ -48,6 +48,12 @@ Die Adresse steht an zwei Stellen und muss dort übereinstimmen:
 | `nightly` | Entwicklung: Neue Funktionen und Änderungen kommen hierher. Bei jedem Push laufen die Tests. |
 | `main` | Stabiler Stand. `nightly` wird per Pull Request nach `main` gemergt, wenn es fertig ist. Releases werden nur von `main` gebaut. |
 
+**Versionsnummern der Zweige:** `nightly` ist immer eine Nummer höher als das letzte Release
+(z. B. letztes Release 1.0.4 → nightly 1.0.5). Das stellt GitHub automatisch ein
+(`.github/workflows/nightly-version.yml`), bei jedem Push auf nightly und nach jedem Release.
+Wird nightly nach main gemergt, bekommt das nächste Release genau diese Nummer. Nach einem
+Release einmal `git pull` auf nightly ausführen, um die neue Nummer zu holen.
+
 Ablauf:
 
 ```bat

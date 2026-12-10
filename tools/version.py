@@ -12,6 +12,10 @@ Aufruf:
                                       höher und noch nicht vergeben ist), trägt sie in die Datei
                                       ein und gibt sie aus.
 
+  python tools/version.py nightly     für den Zweig nightly: setzt die Version auf eine Nummer
+                                      über dem letzten Release (höchster Tag). Eine bewusst noch
+                                      höher gesetzte Nummer bleibt erhalten.
+
 Die Versionsnummer wird nur im Release-Tag gespeichert, nicht auf dem Zweig main.
 Maßgeblich ist deshalb immer der höchste Tag (v1.0.0, v1.0.1, ...).
 """
@@ -70,6 +74,14 @@ def release_version(datei_version: str, tags: list[str]) -> str:
     return naechste_version(hoechste)
 
 
+def nightly_version(datei_version: str, tags: list[str]) -> str:
+    """nightly ist immer eine Nummer höher als das letzte Release."""
+    if not tags:
+        return naechste_version(datei_version)
+    soll = naechste_version(max(tags, key=_tupel))
+    return datei_version if _tupel(datei_version) > _tupel(soll) else soll
+
+
 def main() -> None:
     befehl = sys.argv[1] if len(sys.argv) > 1 else "aktuell"
     version = aktuelle_version()
@@ -85,6 +97,11 @@ def main() -> None:
         version = release_version(version, vorhandene_tags())
         schreibe_version(version)
         print(version)
+    elif befehl == "nightly":
+        neu = nightly_version(version, vorhandene_tags())
+        if neu != version:
+            schreibe_version(neu)
+        print(neu)
     else:
         sys.exit(__doc__)
 

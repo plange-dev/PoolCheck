@@ -1,0 +1,58 @@
+# Hält die Versionsnummer auf dem Zweig nightly immer eine Nummer über dem letzten Release.
+# Läuft bei jedem Push auf nightly und nach jedem erfolgreichen Release (Build auf main).
+# Beispiel: Letztes Release v1.0.4 -> nightly hat __version__ = "1.0.5".
+# Wird nightly nach main gemergt, bekommt das nächste Release genau diese Nummer.
+name: Nightly-Version
+
+on:
+  push:
+    branches: [nightly]
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-version
+  cancel-in-progress: false
+
+jobs:
+  version:
+    # Nach "Build" nur, wenn ein Release erfolgreich war
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'workflow_dispatch' || startsWith(github.event.workflow_run.head_branch, 'v')))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: nightly
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version auf nightly anpassen
+        run: |
+          alt=$(python tools/version.py aktuell)
+          neu=$(python tools/version.py nightly)
+          echo "nightly: $alt -> $neu"
+          if git diff --quiet; then
+            echo "Version ist schon richtig."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "nightly: Version $neu [skip ci]"
+          for versuch in 1 2 3; do
+            git push origin HEAD:nightly && exit 0
+            echo "nightly wurde inzwischen geändert, neuer Versuch ..."
+            git pull --rebase origin nightly
+          done
+          exit 1
