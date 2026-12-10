@@ -54,7 +54,10 @@ kompiliert mit Nuitka, baut das Setup mit Inno Setup, setzt den Tag und veröffe
 Schlägt der Build fehl, wird keine Nummer verbraucht. Alle installierten Programme bieten danach
 das Update an.
 
-Nach einem Release einmal `git pull` ausführen, damit die neue Versionsnummer auch lokal ankommt.
+Die Nummer richtet sich nach dem höchsten vorhandenen Tag. Sie wird nur in das Release
+geschrieben, nicht auf den Zweig `main`; dort darf `__version__` also auf einem älteren Stand
+bleiben. Wer eine größere Nummer möchte (z. B. 2.0.0), trägt sie in `poolcheck/__init__.py` ein;
+eine höhere Nummer in der Datei hat Vorrang.
 
 Nächste Nummer lokal anzeigen: `python tools/version.py naechste`
 

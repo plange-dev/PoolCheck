@@ -2,8 +2,10 @@
 #
 # Neue Version veröffentlichen: Reiter "Actions" -> "Build" -> "Run workflow".
 # Die Versionsnummer wird automatisch fortlaufend vergeben (1.0.1, 1.0.2, ... 1.0.9, 1.1.0),
-# in poolcheck/__init__.py eingetragen, als Tag gespeichert, das Setup gebaut und als
-# GitHub-Release veröffentlicht. Von dort holt sich das Programm seine Updates.
+# nach dem höchsten vorhandenen Tag. Sie wird nur in den Build und den Release-Tag geschrieben,
+# NICHT auf den Zweig main. Deshalb stört es nicht, wenn während des Builds jemand etwas
+# auf main hochlädt. Das Setup wird gebaut und als GitHub-Release veröffentlicht.
+# Von dort holt sich das Programm seine Updates.
 #
 # Alternativ startet auch ein selbst angelegter Tag (z. B. v1.2.0) den Build;
 # er muss dann zu __version__ in poolcheck/__init__.py passen.
@@ -20,7 +22,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-${{ github.ref }}
+  # Releases nie gleichzeitig, damit keine Nummer doppelt vergeben wird
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release' || format('build-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
@@ -42,6 +45,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # alle Tags, um die nächste Versionsnummer zu bestimmen
+          fetch-tags: true
 
       - uses: actions/setup-python@v5
         with:
@@ -86,8 +90,9 @@ jobs:
         shell: cmd
         run: build.bat
 
-      # Erst nach erfolgreichem Build: neue Versionsnummer speichern und Tag setzen
-      - name: Version speichern und Tag setzen
+      # Erst nach erfolgreichem Build: Tag setzen. Der Tag zeigt auf genau den gebauten Stand
+      # (mit eingetragener Versionsnummer). Der Zweig main wird nicht verändert.
+      - name: Tag setzen
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
@@ -97,8 +102,8 @@ jobs:
           git diff --cached --quiet
           if ($LASTEXITCODE -ne 0) { git commit -m "Version $env:VERSION" }
           git tag -a "v$env:VERSION" -m "PoolCheck $env:VERSION"
-          git push origin HEAD:main "v$env:VERSION"
-          if ($LASTEXITCODE -ne 0) { throw "Hochladen von Version und Tag fehlgeschlagen." }
+          git push origin "v$env:VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "Tag v$env:VERSION konnte nicht hochgeladen werden (gibt es ihn schon?)." }
 
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2

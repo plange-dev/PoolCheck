@@ -7,9 +7,13 @@ Aufruf:
   python tools/version.py aktuell     zeigt die aktuelle Version
   python tools/version.py naechste    zeigt die nächste Version (ändert nichts)
   python tools/version.py erhoehen    trägt die nächste Version in poolcheck/__init__.py ein
-  python tools/version.py release     für GitHub Actions: Ist die aktuelle Version noch nicht
-                                      veröffentlicht (kein Git-Tag), bleibt sie. Sonst wird erhöht.
-                                      Gibt die Version für das Release aus.
+  python tools/version.py release     für GitHub Actions: nimmt die nächste Nummer nach dem
+                                      höchsten Git-Tag (oder die Nummer aus der Datei, wenn sie
+                                      höher und noch nicht vergeben ist), trägt sie in die Datei
+                                      ein und gibt sie aus.
+
+Die Versionsnummer wird nur im Release-Tag gespeichert, nicht auf dem Zweig main.
+Maßgeblich ist deshalb immer der höchste Tag (v1.0.0, v1.0.1, ...).
 """
 from __future__ import annotations
 
@@ -45,10 +49,25 @@ def schreibe_version(version: str) -> None:
     DATEI.write_text(MUSTER.sub(f'__version__ = "{version}"', text, count=1), encoding="utf-8")
 
 
-def tag_existiert(version: str) -> bool:
-    ergebnis = subprocess.run(["git", "tag", "--list", f"v{version}"],
-                              capture_output=True, text=True, check=True)
-    return bool(ergebnis.stdout.strip())
+def _tupel(version: str) -> tuple[int, int, int]:
+    major, minor, patch = (int(x) for x in version.split("."))
+    return major, minor, patch
+
+
+def vorhandene_tags() -> list[str]:
+    ergebnis = subprocess.run(["git", "tag", "--list", "v*"], capture_output=True, text=True, check=True)
+    return [t.strip()[1:] for t in ergebnis.stdout.splitlines()
+            if re.fullmatch(r"v\d+\.\d+\.\d+", t.strip())]
+
+
+def release_version(datei_version: str, tags: list[str]) -> str:
+    """Nächste freie Nummer: nach dem höchsten Tag, außer die Datei nennt schon eine höhere."""
+    if not tags:
+        return datei_version
+    hoechste = max(tags, key=_tupel)
+    if _tupel(datei_version) > _tupel(hoechste):
+        return datei_version          # z. B. bewusst auf 2.0.0 gesetzt
+    return naechste_version(hoechste)
 
 
 def main() -> None:
@@ -63,8 +82,7 @@ def main() -> None:
         schreibe_version(neu)
         print(neu)
     elif befehl == "release":
-        while tag_existiert(version):
-            version = naechste_version(version)
+        version = release_version(version, vorhandene_tags())
         schreibe_version(version)
         print(version)
     else:
