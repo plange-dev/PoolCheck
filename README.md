@@ -32,19 +32,20 @@ Die Adresse steht an zwei Stellen und muss dort übereinstimmen:
 
 ## Neue Version veröffentlichen
 
-1. In `poolcheck/__init__.py` die Version erhöhen, z. B. `__version__ = "1.1.0"`.
-2. Änderung in `CHANGELOG.md` notieren.
-3. Committen, Tag setzen und hochladen:
-   ```bat
-   git commit -am "Version 1.1.0"
-   git tag v1.1.0
-   git push
-   git push origin v1.1.0
-   ```
+Versionsnummern laufen automatisch fortlaufend: 1.0.0 → 1.0.1 → … → 1.0.9 → **1.1.0** → 1.1.1 → …
+→ 1.9.9 → **2.0.0**. Eine 10 gibt es an keiner Stelle.
 
-GitHub Actions (`.github/workflows/build.yml`) testet dann, kompiliert mit Nuitka, baut das Setup
-mit Inno Setup und veröffentlicht es als Release. Der Tag muss zur Versionsnummer passen,
-sonst bricht der Build ab. Alle installierten Programme bieten danach das Update an.
+1. Änderungen wie gewohnt committen und auf `main` hochladen (`git push`).
+2. Auf GitHub: Reiter **Actions** → **Build** → **Run workflow** → Zweig `main` → **Run workflow**.
+
+GitHub vergibt dann die nächste Versionsnummer, trägt sie in `poolcheck/__init__.py` ein,
+kompiliert mit Nuitka, baut das Setup mit Inno Setup, setzt den Tag und veröffentlicht das Release.
+Schlägt der Build fehl, wird keine Nummer verbraucht. Alle installierten Programme bieten danach
+das Update an.
+
+Nach einem Release einmal `git pull` ausführen, damit die neue Versionsnummer auch lokal ankommt.
+
+Nächste Nummer lokal anzeigen: `python tools/version.py naechste`
 
 ## Lokal entwickeln und bauen
 
@@ -72,6 +73,7 @@ poolcheck/
   gui.py                        Fenster (tkinter)
   einstellungen.py              Zuletzt benutzte Ordner merken
 tests/                          Tests (pytest)
+tools/version.py                Fortlaufende Versionsnummern
 installer/PoolCheck.iss   Inno-Setup-Skript
 assets/icon.ico                 Programmsymbol
 build.bat                       Bauen: Nuitka + Inno Setup
