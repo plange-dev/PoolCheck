@@ -162,7 +162,7 @@ def test_alte_einstellungen_mit_einem_pool_ordner(tmp_path, monkeypatch):
     from poolcheck import einstellungen
 
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    ordner = tmp_path / "PoolCheck"
+    ordner = tmp_path / einstellungen.APP_NAME   # "PoolCheck" oder "PoolCheck Nightly"
     ordner.mkdir()
     (ordner / "einstellungen.json").write_text(json.dumps({"pool_ordner": "P:/pool"}), encoding="utf-8")
     assert einstellungen.Einstellungen.laden().pool_ordner == ["P:/pool"]

@@ -1,6 +1,10 @@
 """Update-Funktion über GitHub Releases.
 
-Ablauf: Die neueste Veröffentlichung (Release) des Repositorys abfragen, die
+Zwei getrennte Kanäle:
+- stable:  das neueste normale Release (GitHub "latest", Pre-Releases zählen nicht)
+- nightly: das Pre-Release mit dem Tag "nightly", bei jedem Push auf den Zweig nightly neu gebaut
+
+Ablauf: Die neueste Veröffentlichung (Release) des Kanals abfragen, die
 Versionsnummer mit der eigenen vergleichen, das Setup (…_Setup_x.y.z.exe)
 herunterladen, prüfen und still installieren. Das Setup schließt das laufende
 Programm und startet die neue Version danach wieder.
@@ -19,6 +23,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 API_URL = "https://api.github.com/repos/{repo}/releases/latest"
+API_URL_NIGHTLY = "https://api.github.com/repos/{repo}/releases/tags/nightly"
 ZEITLIMIT = 15
 
 
@@ -54,16 +59,20 @@ def _anfrage(url: str) -> urllib.request.Request:
     })
 
 
-def hole_neueste_version(repo: str) -> UpdateInfo:
-    """Fragt GitHub nach dem neuesten Release und dessen Setup-Datei."""
+def hole_neueste_version(repo: str, kanal: str = "stable") -> UpdateInfo:
+    """Fragt GitHub nach dem neuesten Release des Kanals und dessen Setup-Datei."""
     if "DEIN-GITHUB-NAME" in repo:
         raise UpdateFehler("Im Programm ist noch kein GitHub-Repository eingetragen "
                            "(GITHUB_REPO in poolcheck/__init__.py).")
     try:
-        with urllib.request.urlopen(_anfrage(API_URL.format(repo=repo)), timeout=ZEITLIMIT) as r:
+        url = (API_URL_NIGHTLY if kanal == "nightly" else API_URL).format(repo=repo)
+        with urllib.request.urlopen(_anfrage(url), timeout=ZEITLIMIT) as r:
             daten = json.load(r)
     except urllib.error.HTTPError as e:
         if e.code == 404:
+            if kanal == "nightly":
+                raise UpdateFehler("Zurzeit gibt es keine Nightly-Version (wird vielleicht gerade "
+                                   "neu gebaut). Bitte später erneut versuchen.") from e
             raise UpdateFehler("Keine Veröffentlichung gefunden. Ist das Repository öffentlich "
                                "und gibt es schon ein Release?") from e
         if e.code == 403:
@@ -73,10 +82,13 @@ def hole_neueste_version(repo: str) -> UpdateInfo:
     except (urllib.error.URLError, OSError) as e:
         raise UpdateFehler(f"Keine Verbindung zu GitHub: {getattr(e, 'reason', e)}") from e
 
-    version = str(daten.get("tag_name", "")).lstrip("vV")
-    setup = next((a for a in daten.get("assets", [])
-                  if a.get("name", "").lower().endswith(".exe") and "setup" in a.get("name", "").lower()),
-                 None)
+    setup = next((a for a in daten.get("assets", []) if _passendes_setup(a.get("name", ""), kanal)), None)
+    if kanal == "nightly":
+        # Tag ist immer "nightly"; die Version steht im Dateinamen: PoolCheck-Nightly_Setup_1.0.3.57.exe
+        treffer = re.search(r"_Setup_([\d.]+)\.exe$", setup["name"]) if setup else None
+        version = treffer.group(1) if treffer else ""
+    else:
+        version = str(daten.get("tag_name", "")).lstrip("vV")
     if not version or not setup:
         raise UpdateFehler("Das neueste Release enthält keine Setup-Datei.")
 
@@ -92,9 +104,16 @@ def hole_neueste_version(repo: str) -> UpdateInfo:
     )
 
 
-def pruefe_update(aktuelle_version: str, repo: str) -> Optional[UpdateInfo]:
-    """Gibt UpdateInfo zurück, wenn es eine neuere Version gibt, sonst None."""
-    info = hole_neueste_version(repo)
+def _passendes_setup(name: str, kanal: str) -> bool:
+    name = name.lower()
+    if not (name.endswith(".exe") and "setup" in name):
+        return False
+    return ("nightly" in name) == (kanal == "nightly")
+
+
+def pruefe_update(aktuelle_version: str, repo: str, kanal: str = "stable") -> Optional[UpdateInfo]:
+    """Gibt UpdateInfo zurück, wenn es im Kanal eine neuere Version gibt, sonst None."""
+    info = hole_neueste_version(repo, kanal)
     return info if ist_neuer(info.version, aktuelle_version) else None
 
 

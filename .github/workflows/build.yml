@@ -8,6 +8,9 @@
 # Von dort holt sich das Programm seine Updates.
 #
 # Zweige: "nightly" ist der Entwicklungszweig (neue Funktionen, Tests bei jedem Push).
+# Jeder Push auf nightly baut außerdem "PoolCheck Nightly" und ersetzt das Pre-Release
+# "nightly". Diese Testversion wird neben PoolCheck installiert und holt sich ihre Updates
+# nur aus diesem Pre-Release.
 # "main" ist der stabile Zweig; nightly wird per Pull Request nach main gemergt.
 # Releases werden nur von main aus gebaut.
 #
@@ -118,3 +121,60 @@ jobs:
           name: PoolCheck ${{ env.VERSION }}
           files: dist/PoolCheck_Setup_${{ env.VERSION }}.exe
           generate_release_notes: true
+
+  nightly:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/nightly'
+    needs: test
+    runs-on: windows-latest
+    concurrency:
+      group: nightly-build
+      cancel-in-progress: true   # nur der neueste Stand zählt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Nightly-Versionsnummer
+        shell: pwsh
+        run: |
+          $basis = python tools/version.py aktuell
+          "VERSION=$basis.${{ github.run_number }}" >> $env:GITHUB_ENV
+
+      - name: Inno Setup bereitstellen
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Nuitka-Cache
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\Nuitka
+          key: nuitka-${{ runner.os }}-${{ hashFiles('requirements-dev.txt') }}
+
+      - name: Bauen
+        shell: cmd
+        run: build.bat nightly ${{ github.run_number }}
+
+      - name: Pre-Release "nightly" ersetzen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $setup = "dist/PoolCheck-Nightly_Setup_$env:VERSION.exe"
+          if (-not (Test-Path $setup)) { throw "Setup $setup fehlt." }
+          gh release delete nightly --cleanup-tag --yes 2>$null
+          $global:LASTEXITCODE = 0
+          $notizen = @"
+          Testversion vom Zweig nightly, Stand ${{ github.sha }}.
+          Wird neben PoolCheck installiert ("PoolCheck Nightly") und holt sich Updates nur von hier.
+          Nicht für den normalen Einsatz gedacht.
+          "@
+          gh release create nightly $setup --prerelease --target "${{ github.sha }}" `
+            --title "PoolCheck Nightly $env:VERSION" --notes $notizen
+          if ($LASTEXITCODE -ne 0) { throw "Pre-Release konnte nicht erstellt werden." }

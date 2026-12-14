@@ -6,6 +6,7 @@
   Abweichungen gezeigt; die gespeicherte Datei hat die Blätter „Unterschiede“, „Alle“ und „Übersicht“.
 - Übersicht enthält jetzt auch die Anzahl der Abweichungen
 - Doppelklick auf eine Datei, die auf diesem Rechner nicht erreichbar ist, zeigt einen Hinweis
+- Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
 
 ## 1.0.2
 - „Pfad einfügen...“ entfernt; Pool-Ordner werden nur noch über „Hinzufügen...“ ausgewählt

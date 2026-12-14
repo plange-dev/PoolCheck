@@ -54,6 +54,16 @@ Die Adresse steht an zwei Stellen und muss dort übereinstimmen:
 | `nightly` | Entwicklung: Neue Funktionen und Änderungen kommen hierher. Bei jedem Push laufen die Tests. |
 | `main` | Stabiler Stand. `nightly` wird per Pull Request nach `main` gemergt, wenn es fertig ist. Releases werden nur von `main` gebaut. |
 
+**Nightly testen:** Jeder Push auf `nightly` baut automatisch **PoolCheck Nightly** und stellt es
+als Pre-Release unter https://github.com/plange-dev/PoolCheck/releases/tag/nightly bereit
+(Setup `PoolCheck-Nightly_Setup_<Version>.exe`, z. B. 1.0.3.57 = nächste Version 1.0.3, Build 57).
+
+- Wird **neben** PoolCheck installiert: eigener Ordner, eigene Verknüpfung „PoolCheck Nightly“
+  (oranges Symbol), eigene Einstellungen (`%APPDATA%\PoolCheck Nightly`).
+- Holt sich Updates **nur** aus dem Pre-Release „nightly“. PoolCheck holt sich Updates nur aus den
+  normalen Releases. Beide stören sich nicht.
+- Lokal bauen: `build.bat nightly` (normale Version: `build.bat`).
+
 **Versionsnummern der Zweige:** `nightly` ist immer eine Nummer höher als das letzte Release
 (z. B. letztes Release 1.0.4 → nightly 1.0.5). Das stellt GitHub automatisch ein
 (`.github/workflows/nightly-version.yml`), bei jedem Push auf nightly und nach jedem Release.
