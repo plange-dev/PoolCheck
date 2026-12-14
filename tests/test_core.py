@@ -203,3 +203,25 @@ def test_ods_zeigt_datum_und_uhrzeit():
     from poolcheck import export
     zelle = export._ods_zelle(dt.datetime(2026, 12, 10, 14, 5))
     assert "<text:p>10.12.2026 14:05</text:p>" in zelle
+
+
+def test_ein_blatt_je_status(tmp_path):
+    import zipfile
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    ergebnisse = [
+        core.Ergebnis("a", "01.01.20", "01.01.20", core.GLEICH, "", "C:/a"),
+        core.Ergebnis("b", "01.01.20", "02.02.22", core.POOL_NEUER, "", "C:/b"),
+        core.Ergebnis("c", "01.01.20", "02.02.22", core.POOL_NEUER, "", "C:/c"),
+        core.Ergebnis("d", "01.01.20", "-", core.NICHT_IM_POOL, "", "C:/d"),
+    ]
+    export.exportiere(ergebnisse, str(tmp_path / "x.xlsx"))
+    wb = load_workbook(tmp_path / "x.xlsx")
+    # Abweichungen zuerst, "Gleich" zuletzt, leere Status (z. B. "Kein Datum") entfallen
+    assert wb.sheetnames == ["Vergleich", "Pool ist neuer (2)", "Nicht im Pool (1)", "Gleich (1)", "Übersicht"]
+    assert wb["Pool ist neuer (2)"].max_row == 3
+
+    export.exportiere(ergebnisse, str(tmp_path / "x.ods"))
+    inhalt = zipfile.ZipFile(tmp_path / "x.ods").read("content.xml").decode()
+    assert 'table:name="Pool ist neuer (2)"' in inhalt

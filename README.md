@@ -4,7 +4,8 @@ Vergleicht das Datum im Kopf-/Fußbereich von Interleaf-/QuickSilver-Dateien (`*
 in deinem Ordner mit den gleichnamigen Dateien im Pool.
 
 - Liest das Datum aus den Feldern **„X:Datum“** und **„Erstellt:am“** (z. B. `06.10.16`)
-- Mehrere gespeicherte Listen kombinieren, Unterschiede auf einem eigenen Arbeitsblatt
+- Status-Kacheln zum Filtern mit einem Klick
+- Ganzen Ordner mit Listen kombinieren, ein Excel-Arbeitsblatt je Status
 - Dateien per Häkchen-Liste oder Rechtsklick ausschließen
 - Mehrere Pool-Ordner möglich: nur die gewählten Ordner werden durchsucht
 - Farbige Tabelle: grün = gleich, rot = Pool ist neuer, gelb = deine Datei ist neuer
@@ -27,12 +28,20 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
    per Rechtsklick (oder Entf-Taste) **Ausschließen**. Ausgeschlossene Dateien werden beim nächsten
    Vergleich übersprungen und nicht exportiert. Das gilt nur bis zum Schließen des Programms.
 6. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
-7. **Listen kombinieren...** (unten, oder im Menü *Datei*): mehrere gespeicherte Listen (.xlsx, .csv, .ods)
-   auswählen. PoolCheck führt sie zu einer Liste zusammen, jede Datei nur einmal; steht eine Datei
-   in mehreren Listen, zählt die neueste Liste (abweichende ältere Einträge stehen im Hinweis).
-   Die Spalte „Quelle“ zeigt, aus welcher Liste ein Eintrag stammt. Es werden zuerst nur die
-   Abweichungen gezeigt. Gespeichert enthält die Excel-Datei die Blätter **Unterschiede**, **Alle**
-   und **Übersicht**.
+7. **Status-Kacheln** über der Tabelle zeigen die Anzahl je Status (Alle, Abweichungen, Pool ist neuer,
+   …). Ein Klick auf eine Kachel zeigt nur diese Dateien, ein zweiter Klick wieder alle.
+8. **Listen kombinieren** (unten, oder im Menü *Datei*):
+   - **Ganzen Ordner mit Listen…**: alle PoolCheck-Listen (.xlsx, .csv, .ods) in einem Ordner auf einmal,
+     z. B. einem gemeinsamen Ordner auf dem Netzlaufwerk. Bereits kombinierte Listen und fremde Dateien
+     werden übersprungen. Der Ordner wird gemerkt.
+   - **Einzelne Listen auswählen…**: bestimmte Listen anklicken.
+
+   Jede Datei kommt nur einmal vor; steht sie in mehreren Listen, zählt die neueste (abweichende ältere
+   Einträge stehen im Hinweis). Die Spalte „Quelle“ zeigt die Herkunft. Zuerst werden die Abweichungen
+   gezeigt.
+9. **Gespeicherte Excel-/ODS-Datei:** neben „Vergleich“ (bzw. „Unterschiede“ und „Alle“ bei kombinierten
+   Listen) gibt es **ein Arbeitsblatt je Status** mit der Anzahl im Namen, z. B. „Pool ist neuer (12)“,
+   und das Blatt „Übersicht“. So muss man in Excel nicht filtern.
 
 Updates: Beim Start prüft das Programm, ob es eine neuere Version gibt (abschaltbar unter
 *Hilfe*). Manuell: *Hilfe → Nach Updates suchen*.

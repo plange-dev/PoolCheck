@@ -35,6 +35,18 @@ SPALTEN = [
 ]
 NORMALE_SPALTEN = [s[0] for s in SPALTEN if s[0] != "quelle"]
 
+# Status-Kacheln über der Tabelle: (Filter, Beschriftung, Farbe). Klick zeigt nur diese Dateien.
+ALLE, ABWEICHUNGEN = "alle", "abweichungen"
+KACHELN = [
+    (ALLE, "Alle", "#ffffff"),
+    (ABWEICHUNGEN, "Abweichungen", "#dfe7f1"),
+    (core.POOL_NEUER, core.POOL_NEUER, "#f8d7da"),
+    (core.MEINE_NEUER, core.MEINE_NEUER, "#fff3cd"),
+    (core.NICHT_IM_POOL, core.NICHT_IM_POOL, "#e9ecef"),
+    (core.KEIN_DATUM, core.KEIN_DATUM, "#e9ecef"),
+    (core.GLEICH, core.GLEICH, "#d4edda"),
+]
+
 
 def _ressource(name: str) -> str:
     """Pfad zu einer mitgelieferten Datei (Quellcode oder kompilierte .exe)."""
@@ -49,7 +61,7 @@ class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(f"{APP_NAME} {__version__}: Meine Dateien gegen Pool")
-        self.geometry("1000x760")
+        self.geometry("1000x800")
         self.minsize(760, 560)
         icon = _ressource("icon.ico")
         if icon and os.name == "nt":
@@ -67,6 +79,7 @@ class App(tk.Tk):
         self.letzte_anzahl_ausgeschlossen = 0
         # Namen der Listen, wenn die Tabelle aus mehreren gespeicherten Listen kombiniert wurde
         self.kombi_quellen: Optional[list[str]] = None
+        self.filter = ALLE   # welche Kachel ausgewählt ist
         self.nachrichten: "queue.Queue[tuple]" = queue.Queue()
         self.abbruch = threading.Event()
         self.arbeiter: Optional[threading.Thread] = None
@@ -92,7 +105,8 @@ class App(tk.Tk):
     def _menue(self) -> None:
         leiste = tk.Menu(self)
         datei = tk.Menu(leiste, tearoff=False)
-        datei.add_command(label="Listen kombinieren...", command=self.listen_kombinieren)
+        datei.add_command(label="Listen-Ordner kombinieren...", command=self.ordner_kombinieren)
+        datei.add_command(label="Einzelne Listen kombinieren...", command=self.listen_kombinieren)
         datei.add_command(label="Liste speichern...", command=self.liste_speichern)
         datei.add_separator()
         datei.add_command(label="Beenden", command=self._beenden)
@@ -163,9 +177,6 @@ class App(tk.Tk):
         self.var_unter = tk.BooleanVar(value=self.einst.unterordner)
         ttk.Checkbutton(optionen, text="Unterordner einbeziehen", variable=self.var_unter
                         ).pack(side="left", padx=(18, 0))
-        self.var_nur_abw = tk.BooleanVar(value=self.einst.nur_abweichungen)
-        ttk.Checkbutton(optionen, text="Nur Abweichungen zeigen", variable=self.var_nur_abw,
-                        command=self._tabelle_fuellen).pack(side="left", padx=(12, 0))
 
         self.btn_abbrechen = ttk.Button(self.zeile_auswahl, text="Abbrechen", command=self.abbrechen,
                                         state="disabled")
@@ -177,6 +188,19 @@ class App(tk.Tk):
         self.bind("<Return>", lambda _e: self.starten())
 
         # Tabelle
+        # Status-Kacheln: Anzahl je Status, Klick filtert die Tabelle
+        kacheln = tk.Frame(self, padx=12)
+        kacheln.pack(fill="x", pady=(4, 0))
+        self.kacheln: dict[str, tk.Label] = {}
+        for schluessel, text, farbe in KACHELN:
+            kachel = tk.Label(kacheln, text=f"{text}\n0", bg=farbe, fg="#222", justify="center",
+                              font=("Segoe UI", 9), padx=10, pady=4, relief="groove", bd=1, cursor="hand2",
+                              highlightthickness=2, highlightbackground=farbe, highlightcolor=farbe)
+            kachel.pack(side="left", padx=(0, 6), fill="y")
+            kachel.bind("<Button-1>", lambda _e, k=schluessel: self._filter_setzen(k))
+            self.kacheln[schluessel] = kachel
+        self._kacheln_zeigen()
+
         mitte = ttk.Frame(self, padding=(12, 6))
         mitte.pack(fill="both", expand=True)
         self.tabelle = ttk.Treeview(mitte, columns=[s[0] for s in SPALTEN], show="headings")
@@ -212,13 +236,17 @@ class App(tk.Tk):
         self.var_info = tk.StringVar(value="Ordner auswählen und auf „Vergleichen“ klicken.")
         # width=1: Der Text bekommt nur den freien Platz und wird notfalls abgeschnitten,
         # statt in „Format:“ hineinzulaufen.
-        ttk.Label(unten, textvariable=self.var_info, width=1).grid(row=1, column=0, sticky="ew", pady=(6, 0),
-                                                                   padx=(0, 12))
+        ttk.Label(unten, textvariable=self.var_info, width=1).grid(row=1, column=0, columnspan=2, sticky="ew",
+                                                                   pady=(6, 0))
         speichern = ttk.Frame(unten)
-        speichern.grid(row=1, column=1, sticky="e", pady=(6, 0))
+        speichern.grid(row=2, column=0, columnspan=2, sticky="e", pady=(6, 0))
         # Listen laden/kombinieren und speichern liegen nebeneinander
-        ttk.Button(speichern, text="Listen kombinieren...", command=self.listen_kombinieren
-                   ).pack(side="left", padx=(0, 16))
+        kombi = ttk.Menubutton(speichern, text="Listen kombinieren")
+        kombi_menue = tk.Menu(kombi, tearoff=False)
+        kombi_menue.add_command(label="Ganzen Ordner mit Listen...", command=self.ordner_kombinieren)
+        kombi_menue.add_command(label="Einzelne Listen auswählen...", command=self.listen_kombinieren)
+        kombi["menu"] = kombi_menue
+        kombi.pack(side="left", padx=(0, 16))
         ttk.Label(speichern, text="Format:").pack(side="left")
         namen = [name for name, _ in export.FORMATE]
         vorgabe = next((n for n, e in export.FORMATE if e == self.einst.exportformat), namen[0])
@@ -287,7 +315,6 @@ class App(tk.Tk):
         self.einst.pool_ordner = self._pool_ordner()
         self.einst.endungen = self.var_endungen.get().strip() or "*"
         self.einst.unterordner = self.var_unter.get()
-        self.einst.nur_abweichungen = self.var_nur_abw.get()
         self.einst.auto_update = self.var_auto_update.get()
         self.einst.exportformat = self._gewaehltes_format()
         self.einst.speichern()
@@ -319,6 +346,7 @@ class App(tk.Tk):
 
         self.letzte_ordner = (mein, pool)
         self.kombi_quellen = None
+        self.filter = ALLE
         self.letzte_anzahl_ausgeschlossen = len(self.ausgeschlossen)
         muster = core.endungen_aus_text(self.var_endungen.get())
         rekursiv = self.var_unter.get()
@@ -414,7 +442,7 @@ class App(tk.Tk):
         zeilen = sorted(self.ergebnisse, key=lambda e: (str(getattr(e, schluessel)).lower(), e.datei.lower()),
                         reverse=rueckwaerts)
         for i, e in enumerate(zeilen):
-            if self.var_nur_abw.get() and e.status == core.GLEICH:
+            if not self._passt_zum_filter(e):
                 continue
             self.tabelle.insert("", "end", iid=str(i), tags=(e.status,),
                                 values=(e.datei, e.mein_datum, e.pool_datum, e.status, e.hinweis, e.quelle))
@@ -422,6 +450,40 @@ class App(tk.Tk):
         # Bei kombinierten Listen die Spalte "Quelle" zeigen und "Hinweis" dafür schmaler machen
         self.tabelle.configure(displaycolumns=list(NORMALE_SPALTEN) + (["quelle"] if self.kombi_quellen else []))
         self.tabelle.column("hinweis", width=200 if self.kombi_quellen else 380)
+        self._kacheln_zeigen()
+
+    # ------------------------------------------------------- Status-Kacheln
+    def _passt_zum_filter(self, e: core.Ergebnis) -> bool:
+        if self.filter == ALLE:
+            return True
+        if self.filter == ABWEICHUNGEN:
+            return e.status != core.GLEICH
+        return e.status == self.filter
+
+    def _filter_setzen(self, schluessel: str) -> None:
+        # Nochmal auf die ausgewählte Kachel klicken = wieder alle zeigen
+        self.filter = ALLE if (schluessel == self.filter and schluessel != ALLE) else schluessel
+        self._tabelle_fuellen()
+
+    def _kacheln_zeigen(self) -> None:
+        anzahl = {s: 0 for s, _t, _f in KACHELN}
+        for e in self.ergebnisse:
+            anzahl[ALLE] += 1
+            if e.status != core.GLEICH:
+                anzahl[ABWEICHUNGEN] += 1
+            if e.status in anzahl:
+                anzahl[e.status] += 1
+        for schluessel, text, farbe in KACHELN:
+            kachel = self.kacheln[schluessel]
+            gewaehlt = schluessel == self.filter
+            kachel.configure(
+                text=f"{text}\n{anzahl[schluessel]}",
+                fg="#222" if anzahl[schluessel] or schluessel == ALLE else "#999",
+                font=("Segoe UI", 9, "bold") if gewaehlt else ("Segoe UI", 9),
+                relief="sunken" if gewaehlt else "groove",
+                highlightbackground="#1e5aa0" if gewaehlt else farbe,
+                highlightcolor="#1e5aa0" if gewaehlt else farbe,
+            )
 
     def _sortieren(self, schluessel: str) -> None:
         alt, rueckwaerts = self.sortierung
@@ -554,24 +616,58 @@ class App(tk.Tk):
                     fehler.append(str(e))
         finally:
             self.configure(cursor="")
-        if fehler:
+        self._kombi_anzeigen(listen, fehler)
+
+    def ordner_kombinieren(self) -> None:
+        """Alle PoolCheck-Listen in einem Ordner kombinieren, ohne sie einzeln anzuklicken."""
+        if self.arbeiter and self.arbeiter.is_alive():
+            return
+        start = self.einst.listen_ordner if os.path.isdir(self.einst.listen_ordner) else None
+        ordner = filedialog.askdirectory(parent=self, initialdir=start, title="Ordner mit den Listen auswählen")
+        if not ordner:
+            return
+        self.einst.listen_ordner = os.path.normpath(ordner)
+        self.einst.speichern()
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        try:
+            listen, fehler = kombinieren.listen_im_ordner(ordner)
+        except kombinieren.ListenFehler as e:
+            messagebox.showerror(APP_NAME, str(e), parent=self)
+            return
+        finally:
+            self.configure(cursor="")
+        if not listen:
+            messagebox.showinfo(APP_NAME, "In diesem Ordner wurden keine PoolCheck-Listen gefunden "
+                                "(.xlsx, .csv, .ods).", parent=self)
+            return
+        self._kombi_anzeigen(listen, fehler, still=True)
+
+    def _kombi_anzeigen(self, listen: list, fehler: list[str], still: bool = False) -> None:
+        """Zeigt das kombinierte Ergebnis. still=True: übersprungene Dateien nur in der Statuszeile nennen."""
+        if fehler and not still:
             messagebox.showwarning(APP_NAME, "Diese Listen wurden übersprungen:\n\n" + "\n".join(fehler),
                                    parent=self)
         if not listen:
             return
+        for meldung in fehler:
+            log.info("Kombinieren, übersprungen: %s", meldung)
 
         self.ergebnisse = kombinieren.kombiniere(listen)
         self.kombi_quellen = [l.name for l in listen]
         self.letzte_ordner = ("", [])
         self.letzte_anzahl_ausgeschlossen = 0
-        self.var_nur_abw.set(True)       # übersichtlich: zuerst nur die Unterschiede
+        self.filter = ABWEICHUNGEN       # übersichtlich: zuerst nur die Unterschiede
         self.sortierung = ("status", False)
         self._tabelle_fuellen()
         self.balken["value"] = 0
         self.lbl_prozent.configure(text="")
         anzahl = len(self.ergebnisse)
         abw = sum(e.status != core.GLEICH for e in self.ergebnisse)
-        self.var_info.set(f"{len(listen)} Listen kombiniert: {anzahl} Dateien, {abw} mit Abweichung.")
+        text = f"{len(listen)} Listen kombiniert: {anzahl} Dateien, {abw} mit Abweichung."
+        if fehler:
+            text += f" {len(fehler)} Datei(en) übersprungen."
+        self.var_info.set(text)
         self.btn_speichern.configure(state="normal" if anzahl else "disabled")
 
     def liste_speichern(self) -> None:

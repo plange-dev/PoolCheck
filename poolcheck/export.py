@@ -71,11 +71,32 @@ def _vergleich_zeilen(ergebnisse: list[core.Ergebnis], kombiniert: bool = False
     return zeilen
 
 
+# Reihenfolge der Status-Blätter: Abweichungen zuerst, "Gleich" zuletzt
+STATUS_REIHENFOLGE = [core.POOL_NEUER, core.MEINE_NEUER, core.NICHT_IM_POOL, core.KEIN_DATUM, core.GLEICH]
+
+
 def _blaetter(ergebnisse: list[core.Ergebnis]) -> list[tuple[str, list[core.Ergebnis]]]:
-    """Normale Liste: ein Blatt "Vergleich". Kombinierte Liste: erst "Unterschiede", dann "Alle"."""
+    """Normale Liste: "Vergleich" (alle). Kombinierte Liste: "Unterschiede" und "Alle".
+    Danach je Status ein eigenes Blatt mit Anzahl im Namen, z. B. "Pool ist neuer (12)",
+    damit man nicht filtern muss. Blätter ohne Einträge entfallen."""
     if ist_kombiniert(ergebnisse):
-        return [("Unterschiede", [e for e in ergebnisse if e.status != core.GLEICH]), ("Alle", ergebnisse)]
-    return [("Vergleich", ergebnisse)]
+        blaetter = [("Unterschiede", [e for e in ergebnisse if e.status != core.GLEICH]), ("Alle", ergebnisse)]
+    else:
+        blaetter = [("Vergleich", ergebnisse)]
+    bekannte = set(STATUS_REIHENFOLGE)
+    sonstige = sorted({e.status for e in ergebnisse} - bekannte)
+    for status in STATUS_REIHENFOLGE[:-1] + sonstige + STATUS_REIHENFOLGE[-1:]:
+        inhalt = [e for e in ergebnisse if e.status == status]
+        if inhalt:
+            blaetter.append((_blattname(f"{status} ({len(inhalt)})"), inhalt))
+    return blaetter
+
+
+def _blattname(name: str) -> str:
+    """Excel erlaubt höchstens 31 Zeichen und keine der Zeichen []:*?/\\ im Blattnamen."""
+    for zeichen in '[]:*?/\\':
+        name = name.replace(zeichen, "-")
+    return name[:31]
 
 
 def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[str, list[str]],
@@ -244,7 +265,7 @@ def _ods(ergebnisse: list[core.Ergebnis], pfad: str, uebersicht: list[tuple[str,
              "<office:body><office:spreadsheet>"]
 
     for blatt, inhalt in _blaetter(ergebnisse):
-        teile.append(f'<table:table table:name="{blatt}">')
+        teile.append(f'<table:table table:name="{escape(blatt, {chr(34): "&quot;"})}">')
         teile += [f'<table:table-column table:style-name="co{i}"/>' for i in range(len(spalten))]
         teile.append("<table:table-header-rows><table:table-row>"
                      + "".join(_ods_zelle(titel, "kopf") for titel, _ in spalten)

@@ -79,7 +79,8 @@ def test_kombinierte_liste_speichern_hat_blatt_unterschiede(tmp_path):
     pfad = tmp_path / "kombi.xlsx"
     export.exportiere(ergebnis, str(pfad), quellen=["montag.xlsx"])
     wb = load_workbook(pfad)
-    assert wb.sheetnames == ["Unterschiede", "Alle", "Übersicht"]
+    assert wb.sheetnames == ["Unterschiede", "Alle", "Pool ist neuer (1)", "Gleich (1)", "Übersicht"]
+    assert [z[0] for z in wb["Pool ist neuer (1)"].iter_rows(values_only=True)] == ["Datei", "b.ildoc"]
     unterschiede = [[c.value for c in z] for z in wb["Unterschiede"].iter_rows()]
     assert unterschiede[0][-1] == "Quelle"
     assert [z[0] for z in unterschiede[1:]] == ["b.ildoc"]
@@ -101,3 +102,23 @@ def test_fremde_datei_wird_verstaendlich_abgelehnt(tmp_path):
     with pytest.raises(kombinieren.ListenFehler, match="kaputt.xlsx"):
         kombinieren.lese_liste(str(kaputt))
     assert os.path.exists(kaputt)
+
+
+def test_ganzen_ordner_kombinieren(tmp_path):
+    speichere(tmp_path, "anna.xlsx", [eintrag("a.ildoc", core.POOL_NEUER, pfad="C:\\anna\\a.ildoc")])
+    speichere(tmp_path, "ben.ods", [eintrag("b.ildoc", core.GLEICH, pfad="C:\\ben\\b.ildoc")])
+    speichere(tmp_path, "carl.csv", [eintrag("c.ildoc", core.NICHT_IM_POOL, pfad="C:\\carl\\c.ildoc")])
+    (tmp_path / "~$anna.xlsx").write_bytes(b"Sperrdatei von Excel")
+    (tmp_path / "notizen.csv").write_text("Name;Wert\n", encoding="utf-8")
+    (tmp_path / "bild.png").write_bytes(b"x")
+    (tmp_path / "unter").mkdir()
+    speichere(tmp_path / "unter", "nicht_mit.xlsx", [eintrag("z.ildoc", core.GLEICH)])
+    # ein früher gespeichertes Kombi-Ergebnis im selben Ordner darf nicht mitgezählt werden
+    alt = kombinieren.kombiniere([kombinieren.lese_liste(str(tmp_path / "anna.xlsx"))])
+    export.exportiere(alt, str(tmp_path / "Kombiniert.xlsx"), quellen=["anna.xlsx"])
+
+    listen, uebersprungen = kombinieren.listen_im_ordner(str(tmp_path))
+    assert [l.name for l in listen] == ["anna.xlsx", "ben.ods", "carl.csv"]
+    assert any("notizen.csv" in u for u in uebersprungen)
+    assert any("Kombiniert.xlsx: schon eine kombinierte Liste" in u for u in uebersprungen)
+    assert len(kombinieren.kombiniere(listen)) == 3

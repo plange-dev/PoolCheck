@@ -36,6 +36,7 @@ class Liste:
     pfad: str
     erstellt: Optional[dt.datetime]         # aus dem Blatt "Übersicht" oder Änderungsdatum der Datei
     eintraege: list[core.Ergebnis] = field(default_factory=list)
+    ist_kombiniert: bool = False            # Liste ist selbst schon eine kombinierte Liste
 
 
 # ------------------------------------------------------------- Lesen
@@ -178,7 +179,41 @@ def lese_liste(pfad: str) -> Liste:
     erstellt = _erstellt_aus_uebersicht(uebersicht)
     if erstellt is None:
         erstellt = dt.datetime.fromtimestamp(os.path.getmtime(pfad))
-    return Liste(name, pfad, erstellt, eintraege)
+    kopf = [str(k or "").strip() for k in (daten[0] if daten else [])]
+    return Liste(name, pfad, erstellt, eintraege, ist_kombiniert="Quelle" in kopf)
+
+
+ENDUNGEN = (".xlsx", ".csv", ".ods")
+
+
+def listen_im_ordner(ordner: str) -> tuple[list[Liste], list[str]]:
+    """Liest alle PoolCheck-Listen in einem Ordner (ohne Unterordner).
+
+    Übersprungen werden: Sperrdateien von Excel/LibreOffice, fremde Tabellen und bereits
+    kombinierte Listen (sonst würde ein gespeichertes Ergebnis beim nächsten Mal mitgezählt).
+    Gibt die Listen und die Gründe für übersprungene Dateien zurück.
+    """
+    listen: list[Liste] = []
+    uebersprungen: list[str] = []
+    try:
+        namen = sorted(os.listdir(ordner), key=str.lower)
+    except OSError as e:
+        raise ListenFehler(f"Ordner kann nicht gelesen werden: {e.strerror or e}") from e
+    for name in namen:
+        pfad = os.path.join(ordner, name)
+        if (not name.lower().endswith(ENDUNGEN) or name.startswith(("~$", ".~lock"))
+                or not os.path.isfile(pfad)):
+            continue
+        try:
+            liste = lese_liste(pfad)
+        except ListenFehler as e:
+            uebersprungen.append(str(e))
+            continue
+        if liste.ist_kombiniert:
+            uebersprungen.append(f"{name}: schon eine kombinierte Liste")
+            continue
+        listen.append(liste)
+    return listen, uebersprungen
 
 
 # -------------------------------------------------------- Kombinieren
