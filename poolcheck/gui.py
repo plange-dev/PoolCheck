@@ -7,6 +7,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import tkinter as tk
 import traceback
 import webbrowser
@@ -80,6 +81,7 @@ class App(tk.Tk):
         # Namen der Listen, wenn die Tabelle aus mehreren gespeicherten Listen kombiniert wurde
         self.kombi_quellen: Optional[list[str]] = None
         self.filter = ALLE   # welche Kachel ausgewählt ist
+        self.letzte_dauer: Optional[float] = None   # Dauer des letzten Vergleichs in Sekunden
         self.nachrichten: "queue.Queue[tuple]" = queue.Queue()
         self.abbruch = threading.Event()
         self.arbeiter: Optional[threading.Thread] = None
@@ -346,6 +348,7 @@ class App(tk.Tk):
 
         self.letzte_ordner = (mein, pool)
         self.kombi_quellen = None
+        self.letzte_dauer = None
         self.filter = ALLE
         self.letzte_anzahl_ausgeschlossen = len(self.ausgeschlossen)
         muster = core.endungen_aus_text(self.var_endungen.get())
@@ -355,6 +358,7 @@ class App(tk.Tk):
 
     def _arbeit(self, mein: str, pool: list[str], muster: list[str], rekursiv: bool) -> None:
         ausschluss = set(self.ausgeschlossen)
+        start = time.monotonic()
         try:
             ergebnis = core.vergleiche(
                 mein, pool, muster, rekursiv,
@@ -362,7 +366,9 @@ class App(tk.Tk):
                 abbruch=self.abbruch.is_set,
                 ausschliessen=ausschluss,
             )
-            self.nachrichten.put(("fertig", ergebnis))
+            dauer = time.monotonic() - start
+            log.info("Vergleich fertig: %d Dateien in %s", len(ergebnis), core.dauer_text(dauer))
+            self.nachrichten.put(("fertig", ergebnis, dauer))
         except core.Abgebrochen:
             self.nachrichten.put(("abgebrochen",))
         except Exception as e:  # noqa: BLE001 – jeder Fehler soll im Fenster sichtbar werden
@@ -416,6 +422,7 @@ class App(tk.Tk):
             self.configure(cursor="")
         if art == "fertig":
             self.ergebnisse = n[1]
+            self.letzte_dauer = n[2]
             self.balken["value"] = 100
             self.lbl_prozent.configure(text="100 %")
             self._tabelle_fuellen()
@@ -425,6 +432,7 @@ class App(tk.Tk):
             text = f"{gleich} von {anzahl} Dateien haben den gleichen Datumsstand."
             if neuer:
                 text += f"  {neuer} Datei(en) sind im Pool neuer."
+            text += f"  Dauer: {core.dauer_text(self.letzte_dauer)}."
             self.var_info.set(text)
             self.btn_speichern.configure(state="normal" if anzahl else "disabled")
         elif art == "abgebrochen":
@@ -658,6 +666,7 @@ class App(tk.Tk):
         self.letzte_ordner = ("", [])
         self.letzte_anzahl_ausgeschlossen = 0
         self.filter = ABWEICHUNGEN       # übersichtlich: zuerst nur die Unterschiede
+        self.letzte_dauer = None         # kombiniert: keine eigene Suche
         self.sortierung = ("status", False)
         self._tabelle_fuellen()
         self.balken["value"] = 0
@@ -692,7 +701,8 @@ class App(tk.Tk):
         self._einstellungen_merken()
         try:
             export.exportiere(self.ergebnisse, pfad, *self.letzte_ordner,
-                              ausgeschlossen=self.letzte_anzahl_ausgeschlossen, quellen=self.kombi_quellen)
+                              ausgeschlossen=self.letzte_anzahl_ausgeschlossen, quellen=self.kombi_quellen,
+                              dauer=self.letzte_dauer)
         except PermissionError:
             messagebox.showerror(APP_NAME, "Speichern fehlgeschlagen: Die Datei ist vermutlich noch in einem "
                                  "anderen Programm (z. B. Excel) geöffnet. Bitte dort schließen und erneut "

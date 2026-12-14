@@ -9,6 +9,7 @@
 - Neu: Status-Kacheln über der Tabelle (Anzahl je Status, Klick filtert); ersetzt „Nur Abweichungen zeigen“
 - Neu: „Listen kombinieren → Ganzen Ordner mit Listen…“ kombiniert alle Listen eines Ordners auf einmal
 - Neu: Gespeicherte .xlsx/.ods enthalten ein Arbeitsblatt je Status, z. B. „Pool ist neuer (12)“
+- Neu: Dauer der Suche in der Statuszeile und im Blatt „Übersicht“ der gespeicherten Liste
 - Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
 
 ## 1.0.2

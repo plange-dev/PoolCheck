@@ -100,8 +100,8 @@ def _blattname(name: str) -> str:
 
 
 def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[str, list[str]],
-                       ausgeschlossen: int = 0, quellen: Optional[list[str]] = None
-                       ) -> list[tuple[str, Wert]]:
+                       ausgeschlossen: int = 0, quellen: Optional[list[str]] = None,
+                       dauer: Optional[float] = None) -> list[tuple[str, Wert]]:
     if quellen:
         herkunft: list[tuple[str, Wert]] = [
             ("Kombinierte Listen" if i == 0 else "", q) for i, q in enumerate(quellen)
@@ -116,7 +116,9 @@ def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[s
     return [
         ("Erstellt am", dt.datetime.now().replace(microsecond=0)),
         ("Programm", f"{APP_NAME} {__version__}"),
-    ] + herkunft + [
+    ] + herkunft + (
+        [("Dauer der Suche", core.dauer_text(dauer))] if dauer is not None else []
+    ) + [
         ("Dateien gesamt", len(ergebnisse)),
         ("Abweichungen", abweichungen),
     ] + [(status, zaehler.get(status, 0)) for status in FARBEN] + (
@@ -125,14 +127,15 @@ def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[s
 
 def exportiere(ergebnisse: Iterable[core.Ergebnis], pfad: str, mein_ordner: str = "",
                pool_ordner: Union[str, list[str]] = "", ausgeschlossen: int = 0,
-               quellen: Optional[list[str]] = None) -> None:
+               quellen: Optional[list[str]] = None, dauer: Optional[float] = None) -> None:
     """Speichert im Format passend zur Endung von pfad.
 
     quellen: Namen der Listen, wenn das Ergebnis aus mehreren Listen kombiniert wurde.
+    dauer: Dauer der Suche in Sekunden (steht dann im Blatt "Übersicht").
     """
     endung = os.path.splitext(pfad)[1].lower()
     ergebnisse = list(ergebnisse)
-    uebersicht = _uebersicht_zeilen(ergebnisse, mein_ordner, pool_ordner, ausgeschlossen, quellen)
+    uebersicht = _uebersicht_zeilen(ergebnisse, mein_ordner, pool_ordner, ausgeschlossen, quellen, dauer)
     if endung == ".xlsx":
         _xlsx(ergebnisse, pfad, uebersicht)
     elif endung == ".csv":

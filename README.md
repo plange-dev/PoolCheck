@@ -41,7 +41,8 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
    gezeigt.
 9. **Gespeicherte Excel-/ODS-Datei:** neben „Vergleich“ (bzw. „Unterschiede“ und „Alle“ bei kombinierten
    Listen) gibt es **ein Arbeitsblatt je Status** mit der Anzahl im Namen, z. B. „Pool ist neuer (12)“,
-   und das Blatt „Übersicht“. So muss man in Excel nicht filtern.
+   und das Blatt „Übersicht“ (mit Ordnern, Anzahl je Status und **Dauer der Suche**). So muss man in
+   Excel nicht filtern.
 
 Updates: Beim Start prüft das Programm, ob es eine neuere Version gibt (abschaltbar unter
 *Hilfe*). Manuell: *Hilfe → Nach Updates suchen*.

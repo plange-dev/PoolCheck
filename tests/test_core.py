@@ -225,3 +225,22 @@ def test_ein_blatt_je_status(tmp_path):
     export.exportiere(ergebnisse, str(tmp_path / "x.ods"))
     inhalt = zipfile.ZipFile(tmp_path / "x.ods").read("content.xml").decode()
     assert 'table:name="Pool ist neuer (2)"' in inhalt
+
+
+def test_dauer_lesbar():
+    assert core.dauer_text(0.84) == "0,8 s"
+    assert core.dauer_text(45.2) == "45 s"
+    assert core.dauer_text(187) == "3 Min 07 s"
+    assert core.dauer_text(3725) == "1 Std 02 Min"
+
+
+def test_dauer_in_der_uebersicht(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"], dauer=187.4)
+    werte = {z[0].value: z[1].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}
+    assert werte["Dauer der Suche"] == "3 Min 07 s"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"])   # ohne Dauer: keine Zeile
+    assert "Dauer der Suche" not in {z[0].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}

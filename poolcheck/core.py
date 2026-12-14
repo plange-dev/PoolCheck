@@ -192,6 +192,20 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
     return index
 
 
+def dauer_text(sekunden: float) -> str:
+    """Dauer lesbar: '0,8 s', '45 s', '3 Min 07 s', '1 Std 02 Min'."""
+    if sekunden < 10:
+        return f"{sekunden:.1f} s".replace(".", ",")
+    gesamt = int(round(sekunden))
+    std, rest = divmod(gesamt, 3600)
+    minuten, sek = divmod(rest, 60)
+    if std:
+        return f"{std} Std {minuten:02d} Min"
+    if minuten:
+        return f"{minuten} Min {sek:02d} s"
+    return f"{sek} s"
+
+
 def pfad_schluessel(pfad: str) -> str:
     """Vergleichbare Form eines Pfads (Windows: ohne Groß-/Kleinschreibung)."""
     return os.path.normcase(os.path.abspath(pfad))
