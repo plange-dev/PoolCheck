@@ -13,7 +13,7 @@ import webbrowser
 from tkinter import filedialog, messagebox, ttk
 from typing import Optional
 
-from . import APP_NAME, AUTOR, GITHUB_REPO, __version__, core, export, ist_kompiliert, updater
+from . import APP_NAME, AUTOR, GITHUB_REPO, __version__, core, export, ist_kompiliert, kombinieren, updater
 from .einstellungen import Einstellungen, daten_ordner
 
 log = logging.getLogger(__name__)
@@ -31,7 +31,9 @@ SPALTEN = [
     ("pool_datum", "Pool-Datum", 90),
     ("status", "Status", 130),
     ("hinweis", "Hinweis", 380),
+    ("quelle", "Quelle", 180),      # nur bei kombinierten Listen sichtbar
 ]
+NORMALE_SPALTEN = [s[0] for s in SPALTEN if s[0] != "quelle"]
 
 
 def _ressource(name: str) -> str:
@@ -63,6 +65,8 @@ class App(tk.Tk):
         # Ausgeschlossene Dateien (nur bis zum Schließen des Programms)
         self.ausgeschlossen: set[str] = set()
         self.letzte_anzahl_ausgeschlossen = 0
+        # Namen der Listen, wenn die Tabelle aus mehreren gespeicherten Listen kombiniert wurde
+        self.kombi_quellen: Optional[list[str]] = None
         self.nachrichten: "queue.Queue[tuple]" = queue.Queue()
         self.abbruch = threading.Event()
         self.arbeiter: Optional[threading.Thread] = None
@@ -88,6 +92,7 @@ class App(tk.Tk):
     def _menue(self) -> None:
         leiste = tk.Menu(self)
         datei = tk.Menu(leiste, tearoff=False)
+        datei.add_command(label="Listen kombinieren...", command=self.listen_kombinieren)
         datei.add_command(label="Liste speichern...", command=self.liste_speichern)
         datei.add_separator()
         datei.add_command(label="Beenden", command=self._beenden)
@@ -168,6 +173,7 @@ class App(tk.Tk):
         self.btn_start = ttk.Button(self.zeile_auswahl, text="Vergleichen", style="Start.TButton",
                                     command=self.starten)
         self.btn_start.pack(side="right", padx=6)
+
         self.bind("<Return>", lambda _e: self.starten())
 
         # Tabelle
@@ -177,6 +183,7 @@ class App(tk.Tk):
         for schluessel, titel, breite in SPALTEN:
             self.tabelle.heading(schluessel, text=titel, command=lambda s=schluessel: self._sortieren(s))
             self.tabelle.column(schluessel, width=breite, anchor="w", stretch=schluessel in ("datei", "hinweis"))
+        self.tabelle.configure(displaycolumns=NORMALE_SPALTEN)
         for status, farbe in FARBEN.items():
             self.tabelle.tag_configure(status, background=farbe)
         sy = ttk.Scrollbar(mitte, orient="vertical", command=self.tabelle.yview)
@@ -209,11 +216,14 @@ class App(tk.Tk):
                                                                    padx=(0, 12))
         speichern = ttk.Frame(unten)
         speichern.grid(row=1, column=1, sticky="e", pady=(6, 0))
+        # Listen laden/kombinieren und speichern liegen nebeneinander
+        ttk.Button(speichern, text="Listen kombinieren...", command=self.listen_kombinieren
+                   ).pack(side="left", padx=(0, 16))
         ttk.Label(speichern, text="Format:").pack(side="left")
         namen = [name for name, _ in export.FORMATE]
         vorgabe = next((n for n, e in export.FORMATE if e == self.einst.exportformat), namen[0])
         self.var_format = tk.StringVar(value=vorgabe)
-        ttk.Combobox(speichern, textvariable=self.var_format, values=namen, state="readonly", width=32
+        ttk.Combobox(speichern, textvariable=self.var_format, values=namen, state="readonly", width=26
                      ).pack(side="left", padx=6)
         self.btn_speichern = ttk.Button(speichern, text="Liste speichern...", command=self.liste_speichern,
                                   state="disabled")
@@ -308,6 +318,7 @@ class App(tk.Tk):
         self.configure(cursor="watch")
 
         self.letzte_ordner = (mein, pool)
+        self.kombi_quellen = None
         self.letzte_anzahl_ausgeschlossen = len(self.ausgeschlossen)
         muster = core.endungen_aus_text(self.var_endungen.get())
         rekursiv = self.var_unter.get()
@@ -406,8 +417,11 @@ class App(tk.Tk):
             if self.var_nur_abw.get() and e.status == core.GLEICH:
                 continue
             self.tabelle.insert("", "end", iid=str(i), tags=(e.status,),
-                                values=(e.datei, e.mein_datum, e.pool_datum, e.status, e.hinweis))
+                                values=(e.datei, e.mein_datum, e.pool_datum, e.status, e.hinweis, e.quelle))
         self._zeilen = zeilen
+        # Bei kombinierten Listen die Spalte "Quelle" zeigen und "Hinweis" dafür schmaler machen
+        self.tabelle.configure(displaycolumns=list(NORMALE_SPALTEN) + (["quelle"] if self.kombi_quellen else []))
+        self.tabelle.column("hinweis", width=200 if self.kombi_quellen else 380)
 
     def _sortieren(self, schluessel: str) -> None:
         alt, rueckwaerts = self.sortierung
@@ -508,11 +522,57 @@ class App(tk.Tk):
         if not auswahl or os.name != "nt":
             return
         pfad = self._zeilen[int(auswahl)].pfad
+        if not os.path.exists(pfad):
+            messagebox.showinfo(APP_NAME, f"Die Datei ist auf diesem Rechner nicht erreichbar:\n{pfad}",
+                                parent=self)
+            return
         try:
             import subprocess
             subprocess.Popen(["explorer", "/select,", pfad])
         except OSError:
             pass
+
+    # ------------------------------------------------------ Kombinieren
+    def listen_kombinieren(self) -> None:
+        """Mehrere gespeicherte Listen laden und zu einer zusammenführen (ohne doppelte Dateien)."""
+        if self.arbeiter and self.arbeiter.is_alive():
+            return
+        pfade = filedialog.askopenfilenames(
+            parent=self, title="Listen zum Kombinieren auswählen (mehrere mit Strg oder Umschalt)",
+            filetypes=[("PoolCheck-Listen", "*.xlsx *.csv *.ods"), ("Excel-Datei", "*.xlsx"),
+                       ("CSV-Datei", "*.csv"), ("OpenDocument-Tabelle", "*.ods")])
+        if not pfade:
+            return
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        listen, fehler = [], []
+        try:
+            for pfad in pfade:
+                try:
+                    listen.append(kombinieren.lese_liste(pfad))
+                except kombinieren.ListenFehler as e:
+                    fehler.append(str(e))
+        finally:
+            self.configure(cursor="")
+        if fehler:
+            messagebox.showwarning(APP_NAME, "Diese Listen wurden übersprungen:\n\n" + "\n".join(fehler),
+                                   parent=self)
+        if not listen:
+            return
+
+        self.ergebnisse = kombinieren.kombiniere(listen)
+        self.kombi_quellen = [l.name for l in listen]
+        self.letzte_ordner = ("", [])
+        self.letzte_anzahl_ausgeschlossen = 0
+        self.var_nur_abw.set(True)       # übersichtlich: zuerst nur die Unterschiede
+        self.sortierung = ("status", False)
+        self._tabelle_fuellen()
+        self.balken["value"] = 0
+        self.lbl_prozent.configure(text="")
+        anzahl = len(self.ergebnisse)
+        abw = sum(e.status != core.GLEICH for e in self.ergebnisse)
+        self.var_info.set(f"{len(listen)} Listen kombiniert: {anzahl} Dateien, {abw} mit Abweichung.")
+        self.btn_speichern.configure(state="normal" if anzahl else "disabled")
 
     def liste_speichern(self) -> None:
         if not self.ergebnisse:
@@ -536,7 +596,7 @@ class App(tk.Tk):
         self._einstellungen_merken()
         try:
             export.exportiere(self.ergebnisse, pfad, *self.letzte_ordner,
-                              ausgeschlossen=self.letzte_anzahl_ausgeschlossen)
+                              ausgeschlossen=self.letzte_anzahl_ausgeschlossen, quellen=self.kombi_quellen)
         except PermissionError:
             messagebox.showerror(APP_NAME, "Speichern fehlgeschlagen: Die Datei ist vermutlich noch in einem "
                                  "anderen Programm (z. B. Excel) geöffnet. Bitte dort schließen und erneut "

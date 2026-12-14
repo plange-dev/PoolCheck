@@ -4,6 +4,7 @@ Vergleicht das Datum im Kopf-/Fußbereich von Interleaf-/QuickSilver-Dateien (`*
 in deinem Ordner mit den gleichnamigen Dateien im Pool.
 
 - Liest das Datum aus den Feldern **„X:Datum“** und **„Erstellt:am“** (z. B. `06.10.16`)
+- Mehrere gespeicherte Listen kombinieren, Unterschiede auf einem eigenen Arbeitsblatt
 - Dateien per Häkchen-Liste oder Rechtsklick ausschließen
 - Mehrere Pool-Ordner möglich: nur die gewählten Ordner werden durchsucht
 - Farbige Tabelle: grün = gleich, rot = Pool ist neuer, gelb = deine Datei ist neuer
@@ -26,6 +27,12 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
    per Rechtsklick (oder Entf-Taste) **Ausschließen**. Ausgeschlossene Dateien werden beim nächsten
    Vergleich übersprungen und nicht exportiert. Das gilt nur bis zum Schließen des Programms.
 6. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
+7. **Listen kombinieren...** (unten, oder im Menü *Datei*): mehrere gespeicherte Listen (.xlsx, .csv, .ods)
+   auswählen. PoolCheck führt sie zu einer Liste zusammen, jede Datei nur einmal; steht eine Datei
+   in mehreren Listen, zählt die neueste Liste (abweichende ältere Einträge stehen im Hinweis).
+   Die Spalte „Quelle“ zeigt, aus welcher Liste ein Eintrag stammt. Es werden zuerst nur die
+   Abweichungen gezeigt. Gespeichert enthält die Excel-Datei die Blätter **Unterschiede**, **Alle**
+   und **Übersicht**.
 
 Updates: Beim Start prüft das Programm, ob es eine neuere Version gibt (abschaltbar unter
 *Hilfe*). Manuell: *Hilfe → Nach Updates suchen*.
@@ -107,6 +114,7 @@ poolcheck/
   __init__.py                   Versionsnummer, GitHub-Repository
   core.py                       Datum lesen und Ordner vergleichen
   export.py                     Speichern als .xlsx, .csv oder .ods
+  kombinieren.py                Gespeicherte Listen einlesen und zusammenführen
   updater.py                    Update über GitHub Releases
   gui.py                        Fenster (tkinter)
   einstellungen.py              Zuletzt benutzte Ordner merken

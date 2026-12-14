@@ -1,6 +1,13 @@
 # Änderungen
 
-## 1.0.2 (in Entwicklung, nightly)
+## 1.0.3 (in Entwicklung, nightly)
+- Neu: „Listen kombinieren...“ – mehrere gespeicherte Listen (.xlsx, .csv, .ods) zusammenführen,
+  ohne doppelte Dateien (neueste Liste zählt), mit Spalte „Quelle“. Im Programm werden zuerst die
+  Abweichungen gezeigt; die gespeicherte Datei hat die Blätter „Unterschiede“, „Alle“ und „Übersicht“.
+- Übersicht enthält jetzt auch die Anzahl der Abweichungen
+- Doppelklick auf eine Datei, die auf diesem Rechner nicht erreichbar ist, zeigt einen Hinweis
+
+## 1.0.2
 - „Pfad einfügen...“ entfernt; Pool-Ordner werden nur noch über „Hinzufügen...“ ausgewählt
 - Behoben: Fehlermeldung bei „Nach Updates suchen“ führte zu einem Programmfehler
 - Behoben: In .ods-Dateien stand bei „Erstellt am“ kein lesbares Datum

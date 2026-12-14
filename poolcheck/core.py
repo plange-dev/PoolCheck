@@ -50,6 +50,7 @@ class Ergebnis:
     hinweis: str
     pfad: str
     pool_pfad: str = ""
+    quelle: str = ""      # nur bei kombinierten Listen: aus welcher Liste der Eintrag stammt
 
 
 # Fortschritt: (aktuell, gesamt, text). gesamt == 0 heißt: Anzahl noch unbekannt.
