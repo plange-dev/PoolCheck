@@ -15,6 +15,7 @@
 - Behoben: Stand im Kopf-/Fußbereich nur ein Platzhalter (xx.xx.xx, TT.MM.JJ), wurde irgendein anderes
   Datum aus dem Text genommen (z. B. aus einer Änderungsliste) und als alter Datumsstand angezeigt.
   Jetzt: „Kein Datum gefunden“ mit Hinweis „kein Datum eingetragen, im Kopf-/Fußbereich steht „xx.xx.xx““.
+- Behoben: Auftrag wurde nicht erkannt, wenn die .ildrw ein Ordner (Interleaf-Schublade) ist, z. B. „Mein Ordner“ = „13301(M409008061).ildrw“
 - Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
 
 ## 1.0.2

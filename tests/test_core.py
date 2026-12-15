@@ -297,3 +297,17 @@ def test_auftrag_in_der_uebersicht(tmp_path):
     assert zeilen[2] == "Auftrag"
     werte = {z[0].value: z[1].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}
     assert werte["Auftrag"] == "13301(M409008061)"
+
+
+def test_auftrag_ildrw_ist_ordner(tmp_path):
+    schublade = tmp_path / "13301(M409008061).ildrw"
+    (schublade / "Kapitel").mkdir(parents=True)
+    (schublade / "a.ildoc").write_bytes(b"x")
+    # "Mein Ordner" ist die Schublade selbst
+    assert core.auftrag_finden(str(schublade)) == "13301(M409008061)"
+    # "Mein Ordner" liegt innerhalb der Schublade
+    assert core.auftrag_finden(str(schublade / "Kapitel")) == "13301(M409008061)"
+    # "Mein Ordner" liegt darüber
+    assert core.auftrag_finden(str(tmp_path)) == "13301(M409008061)"
+    # Schublade mit abschließendem Schrägstrich
+    assert core.auftrag_finden(str(schublade) + "/") == "13301(M409008061)"

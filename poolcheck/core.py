@@ -218,24 +218,44 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
 AUFTRAG_ENDUNG = ".ildrw"
 
 
-def auftrag_finden(ordner: str) -> Optional[str]:
-    """Name des Auftrags = Dateiname der .ildrw-Datei ohne Endung, z. B. "13301(M409008061)".
+def _auftrag_aus_name(name: str) -> Optional[str]:
+    stamm, endung = os.path.splitext(name.rstrip("\\/"))
+    return stamm if endung.lower() == AUFTRAG_ENDUNG and stamm else None
 
-    Gesucht wird zuerst direkt im Ordner, sonst in den Unterordnern (die oberste Ebene gewinnt).
-    Gibt es mehrere, zählt die alphabetisch erste. Ohne .ildrw-Datei: None.
+
+def auftrag_finden(ordner: str) -> Optional[str]:
+    """Name des Auftrags = Name der .ildrw-Schublade ohne Endung, z. B. "13301(M409008061)".
+
+    In Interleaf ist "13301(M409008061).ildrw" meist ein ORDNER (Schublade), es kann aber
+    auch eine Datei sein. Gesucht wird in dieser Reihenfolge:
+      1. "Mein Ordner" selbst oder einer seiner übergeordneten Ordner heißt *.ildrw
+      2. darin ein Ordner oder eine Datei *.ildrw, oberste Ebene zuerst, dann alphabetisch
+    Ohne Treffer: None.
     """
+    # 1. Ordner selbst oder übergeordnet
+    pfad = os.path.abspath(ordner)
+    while True:
+        auftrag = _auftrag_aus_name(os.path.basename(pfad))
+        if auftrag:
+            return auftrag
+        eltern = os.path.dirname(pfad)
+        if not eltern or eltern == pfad:
+            break
+        pfad = eltern
+
+    # 2. darunter (Ordner oder Datei)
     beste: Optional[tuple[int, str, str]] = None   # (Tiefe, Name klein, Name)
     basis_tiefe = os.path.abspath(ordner).rstrip(os.sep).count(os.sep)
     try:
         for wurzel, unterordner, dateien in os.walk(ordner):
             tiefe = os.path.abspath(wurzel).rstrip(os.sep).count(os.sep) - basis_tiefe
-            if beste and tiefe > beste[0]:
+            if beste and tiefe >= beste[0]:
                 unterordner[:] = []      # tiefer liegt nichts Besseres mehr
                 continue
-            for name in dateien:
-                stamm, endung = os.path.splitext(name)
-                if endung.lower() == AUFTRAG_ENDUNG and stamm:
-                    kandidat = (tiefe, stamm.lower(), stamm)
+            for name in unterordner + dateien:
+                auftrag = _auftrag_aus_name(name)
+                if auftrag:
+                    kandidat = (tiefe, auftrag.lower(), auftrag)
                     if beste is None or kandidat < beste:
                         beste = kandidat
     except OSError:
