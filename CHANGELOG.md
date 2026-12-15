@@ -12,6 +12,9 @@
 - Neu: Dauer der Suche in der Statuszeile und im Blatt „Übersicht“ der gespeicherten Liste
 - Neu: Beim Speichern steht der Auftrag im Dateinamen, z. B. „13301(M409008061)_PoolCheck_2026-12-15.xlsx“
   (Name der .ildrw-Datei im eigenen Ordner); außerdem Zeile „Auftrag“ in der Übersicht
+- Behoben: Stand im Kopf-/Fußbereich nur ein Platzhalter (xx.xx.xx, TT.MM.JJ), wurde irgendein anderes
+  Datum aus dem Text genommen (z. B. aus einer Änderungsliste) und als alter Datumsstand angezeigt.
+  Jetzt: „Kein Datum gefunden“ mit Hinweis „kein Datum eingetragen, im Kopf-/Fußbereich steht „xx.xx.xx““.
 - Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
 
 ## 1.0.2

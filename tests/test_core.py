@@ -25,7 +25,31 @@ def test_normales_datum():
 def test_platzhalter_wird_ignoriert():
     info = core.finde_datum(VORLAGE)
     assert info.datum is None
-    assert "Datumsfeld vorhanden, aber leer" in info.fehler
+    assert "kein Datum eingetragen" in info.fehler
+
+
+def test_platzhalter_xx_nimmt_kein_anderes_datum_aus_dem_text():
+    # Kopf- und Fußbereich mit Platzhalter, irgendwo im Text ein altes Datum (z. B. Änderungsliste)
+    inhalt = datei(b"xx.xx.xx") + b" Aenderung vom 12.03.19 "
+    info = core.finde_datum(inhalt)
+    assert info.datum is None
+    assert "„xx.xx.xx“" in info.fehler and "TT.MM.JJ" not in info.fehler
+    # markierter Buchstabe im Platzhalter (x + 128)
+    assert "„xx.xx.xx“" in core.finde_datum(datei(b"xx.xx.x\xf8")).fehler
+
+
+def test_datum_ohne_datumsfelder_wird_weiter_im_text_gesucht():
+    assert core.finde_datum(b"irgendein Text 05.06.21 mehr Text").text == "05.06.21"
+
+
+def test_im_pool_platzhalter_ergibt_kein_datum(tmp_path):
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    mein.mkdir(); pool.mkdir()
+    (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "a.ildoc").write_bytes(datei(b"xx.xx.xx") + b" alt 01.01.15 ")
+    e = core.vergleiche(str(mein), [str(pool)], ["*.ildoc"])[0]
+    assert e.status == core.KEIN_DATUM and e.pool_datum == "-"
+    assert "Pool-Datei: kein Datum eingetragen" in e.hinweis
 
 
 def test_markierte_ziffer_und_punkt():

@@ -24,11 +24,17 @@ KEIN_DATUM = "Kein Datum gefunden"
 # Markierte Ziffern (0xB0–0xB9) und markierten Punkt (0xAE) zurückwandeln.
 _ENTMARKIEREN = bytes.maketrans(bytes(range(0xB0, 0xBA)) + b"\xae", b"0123456789.")
 
-# 1. Vorrang: Datum direkt hinter den Datumsfeldern im Kopf-/Fußbereich.
-_FELD_RE = re.compile(
-    rb"(?:X:Datum|Erstellt:am)[\s\S]{0,200}?(?<![\d.])(\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2}))(?!\d)"
+# 1. Datumsfelder im Kopf-/Fußbereich. Hinter jedem Feld zählt der ERSTE datumsähnliche
+#    Eintrag: ein echtes Datum (06.10.16) oder ein Platzhalter (xx.xx.xx, TT.MM.JJ).
+#    Ein Platzhalter bedeutet "kein Datum eingetragen"; dann wird NICHT weiter gesucht.
+_FELD_NAME_RE = re.compile(rb"X:Datum|Erstellt:am")
+_FELD_FENSTER = 200
+_EINTRAG_RE = re.compile(
+    rb"(?<![A-Za-z0-9.\x80-\xff])([A-Za-z0-9\x80-\xff]{1,2}\.[A-Za-z0-9\x80-\xff]{1,2}\.[A-Za-z0-9\x80-\xff]{2,4})"
+    rb"(?![A-Za-z0-9\x80-\xff])"
 )
-# 2. Ersatz: irgendein Datum TT.MM.JJ in der Datei.
+_NUR_DATUM_RE = re.compile(rb"\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})")
+# 2. Nur wenn es gar keine Datumsfelder gibt: irgendein Datum TT.MM.JJ in der Datei.
 _KURZ_RE = re.compile(rb"(?<![\d.])(\d{1,2}\.\d{1,2}\.\d{2})(?!\d)")
 _DATUM_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})$")
 
@@ -79,8 +85,20 @@ def parse_datum(text: str) -> Optional[dt.date]:
 def finde_datum(daten: bytes) -> DatumsInfo:
     """Sucht das eingetragene Datum im Inhalt einer Interleaf-Datei."""
     daten = daten.translate(_ENTMARKIEREN)
-    treffer = [m.group(1) for m in _FELD_RE.finditer(daten)]
-    if not treffer:
+    treffer: list[bytes] = []
+    platzhalter: list[str] = []
+    felder = 0
+    for feld in _FELD_NAME_RE.finditer(daten):
+        felder += 1
+        eintrag = _EINTRAG_RE.search(daten, feld.end(), feld.end() + _FELD_FENSTER)
+        if not eintrag:
+            continue
+        if _NUR_DATUM_RE.fullmatch(eintrag.group(1)):
+            treffer.append(eintrag.group(1))
+        else:
+            # Markierte Buchstaben (+128) für die Anzeige zurückwandeln, z. B. "TT.MM.J\xca" -> "TT.MM.JJ"
+            platzhalter.append(bytes(b & 0x7F for b in eintrag.group(1)).decode("ascii", "replace"))
+    if not felder:
         treffer = [m.group(1) for m in _KURZ_RE.finditer(daten)]
 
     gefunden: dict[dt.date, str] = {}
@@ -98,8 +116,13 @@ def finde_datum(daten: bytes) -> DatumsInfo:
             hinweis = "Mehrere Daten: " + ", ".join(gefunden[d] for d in daten_sortiert)
         return DatumsInfo(gefunden[neuestes], neuestes, hinweis)
 
-    feld = b"X:Datum" in daten or b"Erstellt:am" in daten
-    grund = "Datumsfeld vorhanden, aber leer" if feld else "kein Datumsfeld"
+    if platzhalter:
+        # "TT.MM.JJ" steht als Vorlage in jeder Datei; einen anderen Platzhalter (z. B. xx.xx.xx) bevorzugen
+        verschiedene = list(dict.fromkeys(platzhalter))
+        eigene = [p for p in verschiedene if p.upper() != "TT.MM.JJ"] or verschiedene
+        return DatumsInfo(fehler="kein Datum eingetragen, im Kopf-/Fußbereich steht "
+                                 + ", ".join(f"„{p}“" for p in eigene))
+    grund = "Datumsfeld vorhanden, aber leer" if felder else "kein Datumsfeld"
     return DatumsInfo(fehler=f"gelesen ({len(daten) // 1024} KB), {grund}")
 
 
