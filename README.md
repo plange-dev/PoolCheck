@@ -28,6 +28,9 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
    per Rechtsklick (oder Entf-Taste) **Ausschließen**. Ausgeschlossene Dateien werden beim nächsten
    Vergleich übersprungen und nicht exportiert. Das gilt nur bis zum Schließen des Programms.
 6. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
+   Als Dateiname wird der **Auftrag** vorgeschlagen: der Name der `.ildrw`-Datei in „Mein Ordner“
+   ohne Endung, z. B. `13301(M409008061)_PoolCheck_2026-12-15.xlsx`. Liegt dort keine, wird
+   zuerst in den Unterordnern gesucht; bei mehreren zählt die oberste Ebene, dann alphabetisch.
 7. **Status-Kacheln** über der Tabelle zeigen die Anzahl je Status (Alle, Abweichungen, Pool ist neuer,
    …). Ein Klick auf eine Kachel zeigt nur diese Dateien, ein zweiter Klick wieder alle.
 8. **Listen kombinieren** (unten, oder im Menü *Datei*):

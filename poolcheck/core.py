@@ -192,6 +192,39 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
     return index
 
 
+AUFTRAG_ENDUNG = ".ildrw"
+
+
+def auftrag_finden(ordner: str) -> Optional[str]:
+    """Name des Auftrags = Dateiname der .ildrw-Datei ohne Endung, z. B. "13301(M409008061)".
+
+    Gesucht wird zuerst direkt im Ordner, sonst in den Unterordnern (die oberste Ebene gewinnt).
+    Gibt es mehrere, zählt die alphabetisch erste. Ohne .ildrw-Datei: None.
+    """
+    beste: Optional[tuple[int, str, str]] = None   # (Tiefe, Name klein, Name)
+    basis_tiefe = os.path.abspath(ordner).rstrip(os.sep).count(os.sep)
+    try:
+        for wurzel, unterordner, dateien in os.walk(ordner):
+            tiefe = os.path.abspath(wurzel).rstrip(os.sep).count(os.sep) - basis_tiefe
+            if beste and tiefe > beste[0]:
+                unterordner[:] = []      # tiefer liegt nichts Besseres mehr
+                continue
+            for name in dateien:
+                stamm, endung = os.path.splitext(name)
+                if endung.lower() == AUFTRAG_ENDUNG and stamm:
+                    kandidat = (tiefe, stamm.lower(), stamm)
+                    if beste is None or kandidat < beste:
+                        beste = kandidat
+    except OSError:
+        return None
+    return beste[2] if beste else None
+
+
+def dateiname_sicher(text: str) -> str:
+    """Entfernt Zeichen, die Windows in Dateinamen nicht erlaubt."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", text).strip(" .")
+
+
 def dauer_text(sekunden: float) -> str:
     """Dauer lesbar: '0,8 s', '45 s', '3 Min 07 s', '1 Std 02 Min'."""
     if sekunden < 10:

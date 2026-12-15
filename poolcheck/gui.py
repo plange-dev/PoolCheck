@@ -82,6 +82,7 @@ class App(tk.Tk):
         self.kombi_quellen: Optional[list[str]] = None
         self.filter = ALLE   # welche Kachel ausgewählt ist
         self.letzte_dauer: Optional[float] = None   # Dauer des letzten Vergleichs in Sekunden
+        self.letzter_auftrag: Optional[str] = None  # Name der .ildrw-Datei im eigenen Ordner
         self.nachrichten: "queue.Queue[tuple]" = queue.Queue()
         self.abbruch = threading.Event()
         self.arbeiter: Optional[threading.Thread] = None
@@ -349,6 +350,7 @@ class App(tk.Tk):
         self.letzte_ordner = (mein, pool)
         self.kombi_quellen = None
         self.letzte_dauer = None
+        self.letzter_auftrag = None
         self.filter = ALLE
         self.letzte_anzahl_ausgeschlossen = len(self.ausgeschlossen)
         muster = core.endungen_aus_text(self.var_endungen.get())
@@ -367,8 +369,9 @@ class App(tk.Tk):
                 ausschliessen=ausschluss,
             )
             dauer = time.monotonic() - start
+            auftrag = core.auftrag_finden(mein)
             log.info("Vergleich fertig: %d Dateien in %s", len(ergebnis), core.dauer_text(dauer))
-            self.nachrichten.put(("fertig", ergebnis, dauer))
+            self.nachrichten.put(("fertig", ergebnis, dauer, auftrag))
         except core.Abgebrochen:
             self.nachrichten.put(("abgebrochen",))
         except Exception as e:  # noqa: BLE001 – jeder Fehler soll im Fenster sichtbar werden
@@ -423,6 +426,7 @@ class App(tk.Tk):
         if art == "fertig":
             self.ergebnisse = n[1]
             self.letzte_dauer = n[2]
+            self.letzter_auftrag = n[3]
             self.balken["value"] = 100
             self.lbl_prozent.configure(text="100 %")
             self._tabelle_fuellen()
@@ -667,6 +671,7 @@ class App(tk.Tk):
         self.letzte_anzahl_ausgeschlossen = 0
         self.filter = ABWEICHUNGEN       # übersichtlich: zuerst nur die Unterschiede
         self.letzte_dauer = None         # kombiniert: keine eigene Suche
+        self.letzter_auftrag = None
         self.sortierung = ("status", False)
         self._tabelle_fuellen()
         self.balken["value"] = 0
@@ -690,7 +695,7 @@ class App(tk.Tk):
         pfad = filedialog.asksaveasfilename(
             parent=self, title="Ergebnis speichern", defaultextension=gewaehlt, typevariable=typ,
             filetypes=[(name, "*" + endung) for name, endung in formate],
-            initialfile=f"PoolCheck_{dt.date.today():%Y-%m-%d}{gewaehlt}")
+            initialfile=self._dateiname_vorschlag() + gewaehlt)
         if not pfad:
             return
         endung = os.path.splitext(pfad)[1].lower()
@@ -702,7 +707,7 @@ class App(tk.Tk):
         try:
             export.exportiere(self.ergebnisse, pfad, *self.letzte_ordner,
                               ausgeschlossen=self.letzte_anzahl_ausgeschlossen, quellen=self.kombi_quellen,
-                              dauer=self.letzte_dauer)
+                              dauer=self.letzte_dauer, auftrag=self.letzter_auftrag)
         except PermissionError:
             messagebox.showerror(APP_NAME, "Speichern fehlgeschlagen: Die Datei ist vermutlich noch in einem "
                                  "anderen Programm (z. B. Excel) geöffnet. Bitte dort schließen und erneut "
@@ -717,6 +722,15 @@ class App(tk.Tk):
                 os.startfile(pfad)  # type: ignore[attr-defined]
             except OSError:
                 pass
+
+    def _dateiname_vorschlag(self) -> str:
+        """z. B. "13301(M409008061)_PoolCheck_2026-12-15"; ohne .ildrw-Datei "PoolCheck_2026-12-15"."""
+        datum = f"{dt.date.today():%Y-%m-%d}"
+        if self.letzter_auftrag:
+            return core.dateiname_sicher(f"{self.letzter_auftrag}_PoolCheck_{datum}")
+        if self.kombi_quellen:
+            return f"PoolCheck_kombiniert_{datum}"
+        return f"PoolCheck_{datum}"
 
     def _gewaehltes_format(self) -> str:
         return next((e for n, e in export.FORMATE if n == self.var_format.get()), export.ENDUNGEN[0])

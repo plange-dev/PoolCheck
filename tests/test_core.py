@@ -244,3 +244,32 @@ def test_dauer_in_der_uebersicht(tmp_path):
     assert werte["Dauer der Suche"] == "3 Min 07 s"
     export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"])   # ohne Dauer: keine Zeile
     assert "Dauer der Suche" not in {z[0].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}
+
+
+def test_auftrag_aus_ildrw_datei(tmp_path):
+    (tmp_path / "unter").mkdir()
+    (tmp_path / "a.ildoc").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) is None                       # keine .ildrw
+    (tmp_path / "unter" / "99999(TIEF).ildrw").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) == "99999(TIEF)"              # zur Not im Unterordner
+    (tmp_path / "13301(M409008061).ILDRW").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) == "13301(M409008061)"        # oberste Ebene gewinnt
+    (tmp_path / "20000(Z).ildrw").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) == "13301(M409008061)"        # dann alphabetisch
+
+
+def test_dateiname_sicher():
+    assert core.dateiname_sicher("13301(M409008061)_PoolCheck") == "13301(M409008061)_PoolCheck"
+    assert core.dateiname_sicher('a:b/c?') == "a_b_c_"
+
+
+def test_auftrag_in_der_uebersicht(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"], auftrag="13301(M409008061)")
+    zeilen = [z[0].value for z in load_workbook(pfad)["Übersicht"].iter_rows()]
+    assert zeilen[2] == "Auftrag"
+    werte = {z[0].value: z[1].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}
+    assert werte["Auftrag"] == "13301(M409008061)"

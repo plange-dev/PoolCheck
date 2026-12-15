@@ -10,6 +10,8 @@
 - Neu: „Listen kombinieren → Ganzen Ordner mit Listen…“ kombiniert alle Listen eines Ordners auf einmal
 - Neu: Gespeicherte .xlsx/.ods enthalten ein Arbeitsblatt je Status, z. B. „Pool ist neuer (12)“
 - Neu: Dauer der Suche in der Statuszeile und im Blatt „Übersicht“ der gespeicherten Liste
+- Neu: Beim Speichern steht der Auftrag im Dateinamen, z. B. „13301(M409008061)_PoolCheck_2026-12-15.xlsx“
+  (Name der .ildrw-Datei im eigenen Ordner); außerdem Zeile „Auftrag“ in der Übersicht
 - Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
 
 ## 1.0.2
