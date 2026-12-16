@@ -311,3 +311,24 @@ def test_auftrag_ildrw_ist_ordner(tmp_path):
     assert core.auftrag_finden(str(tmp_path)) == "13301(M409008061)"
     # Schublade mit abschließendem Schrägstrich
     assert core.auftrag_finden(str(schublade) + "/") == "13301(M409008061)"
+
+
+def test_komponente_am_satzende_datum_davor():
+    # Datum steht VOR der Komponente (Komponente am Ende des Satzes)
+    inhalt = (VORLAGE + b" Kopfzeile \x0217.01.25 Seite \x00X:Datum\x00\x12\x00\x00\x00\x01\x02\x12\x04\x00"
+              b" viel Text ohne Datum " * 2)
+    info = core.finde_datum(inhalt)
+    assert info.text == "17.01.25" and info.hinweis == ""
+
+
+def test_datum_irgendwo_im_dokument_wenn_komponente_leer():
+    # Komponenten ohne Datum in der Nähe, Datum steht weit entfernt im Dokument
+    inhalt = VORLAGE + b"X:Datum\x00\x12\x02\x12\x04\x00" + b"-" * 1000 + b" Stand 05.06.21 "
+    info = core.finde_datum(inhalt)
+    assert info.text == "05.06.21"
+    assert "im Dokument gefunden" in info.hinweis
+
+
+def test_ausdruecklicher_platzhalter_bleibt_kein_datum_auch_mit_datum_im_text():
+    inhalt = datei(b"xx.xx.xx") + b"-" * 1000 + b" Stand 05.06.21 "
+    assert core.finde_datum(inhalt).datum is None

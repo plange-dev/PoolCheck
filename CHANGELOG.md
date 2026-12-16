@@ -16,6 +16,10 @@
   Datum aus dem Text genommen (z. B. aus einer Änderungsliste) und als alter Datumsstand angezeigt.
   Jetzt: „Kein Datum gefunden“ mit Hinweis „kein Datum eingetragen, im Kopf-/Fußbereich steht „xx.xx.xx““.
 - Behoben: Auftrag wurde nicht erkannt, wenn die .ildrw ein Ordner (Interleaf-Schublade) ist, z. B. „Mein Ordner“ = „13301(M409008061).ildrw“
+- Behoben: Steht die Datums-Komponente am Ende des Satzes (Datum davor), wurde das Datum nicht gefunden.
+  Jetzt wird zuerst hinter, dann vor der Komponente gesucht und notfalls im ganzen Dokument
+  (Hinweis „Datum nicht an der Datums-Komponente, im Dokument gefunden“). Ein ausdrücklicher
+  Platzhalter wie xx.xx.xx bleibt „kein Datum“.
 - Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
 
 ## 1.0.2
