@@ -332,3 +332,11 @@ def test_datum_irgendwo_im_dokument_wenn_komponente_leer():
 def test_ausdruecklicher_platzhalter_bleibt_kein_datum_auch_mit_datum_im_text():
     inhalt = datei(b"xx.xx.xx") + b"-" * 1000 + b" Stand 05.06.21 "
     assert core.finde_datum(inhalt).datum is None
+
+
+def test_datum_mit_formatwechseln_zwischen_den_ziffern():
+    # So steht "08.01.25" in 408.18.119_1(en).ildoc: zwischen den Zeichen wechselt die Schrift
+    zerlegt = b"0\x02\x00)8\x02\x00 .\x02\x00)0\x02\x00 1.2\x02\x00)5"
+    info = core.finde_datum(datei(zerlegt))
+    assert info.text == "08.01.25"
+    assert info.datum == dt.date(2025, 1, 8)

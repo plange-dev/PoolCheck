@@ -20,6 +20,7 @@
   Jetzt wird zuerst hinter, dann vor der Komponente gesucht und notfalls im ganzen Dokument
   (Hinweis „Datum nicht an der Datums-Komponente, im Dokument gefunden“). Ein ausdrücklicher
   Platzhalter wie xx.xx.xx bleibt „kein Datum“.
+- Behoben: Datum mit Formatwechseln zwischen den Ziffern (z. B. „0“ „8“ „.“ „0“ „1.2“ „5“) wurde nicht erkannt
 - Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
 
 ## 1.0.2

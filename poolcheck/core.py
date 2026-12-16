@@ -89,21 +89,31 @@ def _ist_vorlage(eintrag: bytes) -> bool:
     return bytes(b & 0x7F for b in eintrag).decode("ascii", "replace").upper() == _VORLAGE
 
 
+# Formatwechsel mitten im Text (z. B. Schriftwechsel): \x02 \x00 <Format-Nr.>. Steht so etwas
+# zwischen den Ziffern, ist "08.01.25" als "0", "8", ".", "0", "1.2", "5" gespeichert.
+_FORMATWECHSEL_RE = re.compile(rb"\x02\x00.", re.DOTALL)
+
+
+def _ohne_formatwechsel(abschnitt: bytes) -> bytes:
+    return _FORMATWECHSEL_RE.sub(b"", abschnitt)
+
+
 def _naechster_eintrag(daten: bytes, start: int, ende: int) -> Optional[bytes]:
     """Datumsähnlicher Eintrag zur Komponente zwischen start und ende.
 
     Reihenfolge: 1. der erste Eintrag dahinter (so speichert Interleaf den Inhalt der Komponente),
     2. sonst der nächste Eintrag davor (Komponente am Satzende), 3. sonst die Vorlage "TT.MM.JJ".
+    Formatwechsel zwischen den Zeichen werden vorher entfernt (nur in diesem Bereich).
     """
     vorlage: Optional[bytes] = None
-    for m in _EINTRAG_RE.finditer(daten, ende, ende + _FELD_FENSTER):
+    dahinter = _ohne_formatwechsel(daten[ende:ende + _FELD_FENSTER])
+    for m in _EINTRAG_RE.finditer(dahinter):
         if _ist_vorlage(m.group(1)):
             vorlage = vorlage or m.group(1)
             continue
         return m.group(1)
-    davor = [m.group(1) for m in _EINTRAG_RE.finditer(daten, max(0, start - _FELD_FENSTER), start)
-             if m.end() <= start]
-    for eintrag in reversed(davor):          # der nächstgelegene zuerst
+    davor = _ohne_formatwechsel(daten[max(0, start - _FELD_FENSTER):start])
+    for eintrag in reversed([m.group(1) for m in _EINTRAG_RE.finditer(davor)]):   # nächstgelegener zuerst
         if _ist_vorlage(eintrag):
             vorlage = vorlage or eintrag
             continue
