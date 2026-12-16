@@ -30,7 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: nightly
+          # Ausdrücklich der Zweig: Es gibt auch einen Tag "nightly" (Pre-Release der Testversion)
+          ref: refs/heads/nightly
           fetch-depth: 0
           fetch-tags: true
 
@@ -51,8 +52,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "nightly: Version $neu [skip ci]"
           for versuch in 1 2 3; do
-            git push origin HEAD:nightly && exit 0
+            git push origin HEAD:refs/heads/nightly && exit 0
             echo "nightly wurde inzwischen geändert, neuer Versuch ..."
-            git pull --rebase origin nightly
+            git pull --rebase origin refs/heads/nightly
           done
           exit 1
