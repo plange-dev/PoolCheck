@@ -25,7 +25,31 @@ def test_normales_datum():
 def test_platzhalter_wird_ignoriert():
     info = core.finde_datum(VORLAGE)
     assert info.datum is None
-    assert "Datumsfeld vorhanden, aber leer" in info.fehler
+    assert "kein Datum eingetragen" in info.fehler
+
+
+def test_platzhalter_xx_nimmt_kein_anderes_datum_aus_dem_text():
+    # Kopf- und Fußbereich mit Platzhalter, irgendwo im Text ein altes Datum (z. B. Änderungsliste)
+    inhalt = datei(b"xx.xx.xx") + b" Aenderung vom 12.03.19 "
+    info = core.finde_datum(inhalt)
+    assert info.datum is None
+    assert "„xx.xx.xx“" in info.fehler and "TT.MM.JJ" not in info.fehler
+    # markierter Buchstabe im Platzhalter (x + 128)
+    assert "„xx.xx.xx“" in core.finde_datum(datei(b"xx.xx.x\xf8")).fehler
+
+
+def test_datum_ohne_datumsfelder_wird_weiter_im_text_gesucht():
+    assert core.finde_datum(b"irgendein Text 05.06.21 mehr Text").text == "05.06.21"
+
+
+def test_im_pool_platzhalter_ergibt_kein_datum(tmp_path):
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    mein.mkdir(); pool.mkdir()
+    (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "a.ildoc").write_bytes(datei(b"xx.xx.xx") + b" alt 01.01.15 ")
+    e = core.vergleiche(str(mein), [str(pool)], ["*.ildoc"])[0]
+    assert e.status == core.KEIN_DATUM and e.pool_datum == "-"
+    assert "Pool-Datei: kein Datum eingetragen" in e.hinweis
 
 
 def test_markierte_ziffer_und_punkt():
@@ -162,7 +186,7 @@ def test_alte_einstellungen_mit_einem_pool_ordner(tmp_path, monkeypatch):
     from poolcheck import einstellungen
 
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    ordner = tmp_path / "PoolCheck"
+    ordner = tmp_path / einstellungen.APP_NAME   # "PoolCheck" oder "PoolCheck Nightly"
     ordner.mkdir()
     (ordner / "einstellungen.json").write_text(json.dumps({"pool_ordner": "P:/pool"}), encoding="utf-8")
     assert einstellungen.Einstellungen.laden().pool_ordner == ["P:/pool"]
@@ -203,3 +227,116 @@ def test_ods_zeigt_datum_und_uhrzeit():
     from poolcheck import export
     zelle = export._ods_zelle(dt.datetime(2026, 12, 10, 14, 5))
     assert "<text:p>10.12.2026 14:05</text:p>" in zelle
+
+
+def test_ein_blatt_je_status(tmp_path):
+    import zipfile
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    ergebnisse = [
+        core.Ergebnis("a", "01.01.20", "01.01.20", core.GLEICH, "", "C:/a"),
+        core.Ergebnis("b", "01.01.20", "02.02.22", core.POOL_NEUER, "", "C:/b"),
+        core.Ergebnis("c", "01.01.20", "02.02.22", core.POOL_NEUER, "", "C:/c"),
+        core.Ergebnis("d", "01.01.20", "-", core.NICHT_IM_POOL, "", "C:/d"),
+    ]
+    export.exportiere(ergebnisse, str(tmp_path / "x.xlsx"))
+    wb = load_workbook(tmp_path / "x.xlsx")
+    # Abweichungen zuerst, "Gleich" zuletzt, leere Status (z. B. "Kein Datum") entfallen
+    assert wb.sheetnames == ["Vergleich", "Pool ist neuer (2)", "Nicht im Pool (1)", "Gleich (1)", "Übersicht"]
+    assert wb["Pool ist neuer (2)"].max_row == 3
+
+    export.exportiere(ergebnisse, str(tmp_path / "x.ods"))
+    inhalt = zipfile.ZipFile(tmp_path / "x.ods").read("content.xml").decode()
+    assert 'table:name="Pool ist neuer (2)"' in inhalt
+
+
+def test_dauer_lesbar():
+    assert core.dauer_text(0.84) == "0,8 s"
+    assert core.dauer_text(45.2) == "45 s"
+    assert core.dauer_text(187) == "3 Min 07 s"
+    assert core.dauer_text(3725) == "1 Std 02 Min"
+
+
+def test_dauer_in_der_uebersicht(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"], dauer=187.4)
+    werte = {z[0].value: z[1].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}
+    assert werte["Dauer der Suche"] == "3 Min 07 s"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"])   # ohne Dauer: keine Zeile
+    assert "Dauer der Suche" not in {z[0].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}
+
+
+def test_auftrag_aus_ildrw_datei(tmp_path):
+    (tmp_path / "unter").mkdir()
+    (tmp_path / "a.ildoc").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) is None                       # keine .ildrw
+    (tmp_path / "unter" / "99999(TIEF).ildrw").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) == "99999(TIEF)"              # zur Not im Unterordner
+    (tmp_path / "13301(M409008061).ILDRW").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) == "13301(M409008061)"        # oberste Ebene gewinnt
+    (tmp_path / "20000(Z).ildrw").write_bytes(b"x")
+    assert core.auftrag_finden(str(tmp_path)) == "13301(M409008061)"        # dann alphabetisch
+
+
+def test_dateiname_sicher():
+    assert core.dateiname_sicher("13301(M409008061)_PoolCheck") == "13301(M409008061)_PoolCheck"
+    assert core.dateiname_sicher('a:b/c?') == "a_b_c_"
+
+
+def test_auftrag_in_der_uebersicht(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(ERGEBNISSE, str(pfad), "C:/mein", ["P:/pool"], auftrag="13301(M409008061)")
+    zeilen = [z[0].value for z in load_workbook(pfad)["Übersicht"].iter_rows()]
+    assert zeilen[2] == "Auftrag"
+    werte = {z[0].value: z[1].value for z in load_workbook(pfad)["Übersicht"].iter_rows()}
+    assert werte["Auftrag"] == "13301(M409008061)"
+
+
+def test_auftrag_ildrw_ist_ordner(tmp_path):
+    schublade = tmp_path / "13301(M409008061).ildrw"
+    (schublade / "Kapitel").mkdir(parents=True)
+    (schublade / "a.ildoc").write_bytes(b"x")
+    # "Mein Ordner" ist die Schublade selbst
+    assert core.auftrag_finden(str(schublade)) == "13301(M409008061)"
+    # "Mein Ordner" liegt innerhalb der Schublade
+    assert core.auftrag_finden(str(schublade / "Kapitel")) == "13301(M409008061)"
+    # "Mein Ordner" liegt darüber
+    assert core.auftrag_finden(str(tmp_path)) == "13301(M409008061)"
+    # Schublade mit abschließendem Schrägstrich
+    assert core.auftrag_finden(str(schublade) + "/") == "13301(M409008061)"
+
+
+def test_komponente_am_satzende_datum_davor():
+    # Datum steht VOR der Komponente (Komponente am Ende des Satzes)
+    inhalt = (VORLAGE + b" Kopfzeile \x0217.01.25 Seite \x00X:Datum\x00\x12\x00\x00\x00\x01\x02\x12\x04\x00"
+              b" viel Text ohne Datum " * 2)
+    info = core.finde_datum(inhalt)
+    assert info.text == "17.01.25" and info.hinweis == ""
+
+
+def test_datum_irgendwo_im_dokument_wenn_komponente_leer():
+    # Komponenten ohne Datum in der Nähe, Datum steht weit entfernt im Dokument
+    inhalt = VORLAGE + b"X:Datum\x00\x12\x02\x12\x04\x00" + b"-" * 1000 + b" Stand 05.06.21 "
+    info = core.finde_datum(inhalt)
+    assert info.text == "05.06.21"
+    assert "im Dokument gefunden" in info.hinweis
+
+
+def test_ausdruecklicher_platzhalter_bleibt_kein_datum_auch_mit_datum_im_text():
+    inhalt = datei(b"xx.xx.xx") + b"-" * 1000 + b" Stand 05.06.21 "
+    assert core.finde_datum(inhalt).datum is None
+
+
+def test_datum_mit_formatwechseln_zwischen_den_ziffern():
+    # So steht "08.01.25" in 408.18.119_1(en).ildoc: zwischen den Zeichen wechselt die Schrift
+    zerlegt = b"0\x02\x00)8\x02\x00 .\x02\x00)0\x02\x00 1.2\x02\x00)5"
+    info = core.finde_datum(datei(zerlegt))
+    assert info.text == "08.01.25"
+    assert info.datum == dt.date(2025, 1, 8)

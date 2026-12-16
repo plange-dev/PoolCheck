@@ -21,9 +21,10 @@ class Einstellungen:
     pool_ordner: list[str] = field(default_factory=list)
     endungen: str = "*.ildoc"
     unterordner: bool = True
-    nur_abweichungen: bool = False
+    nur_abweichungen: bool = False   # alt, nicht mehr benutzt (jetzt Status-Kacheln)
     auto_update: bool = True
     exportformat: str = ".xlsx"
+    listen_ordner: str = ""          # zuletzt kombinierter Ordner mit Listen
 
     @classmethod
     def laden(cls) -> "Einstellungen":

@@ -4,6 +4,8 @@ Vergleicht das Datum im Kopf-/Fußbereich von Interleaf-/QuickSilver-Dateien (`*
 in deinem Ordner mit den gleichnamigen Dateien im Pool.
 
 - Liest das Datum aus den Feldern **„X:Datum“** und **„Erstellt:am“** (z. B. `06.10.16`)
+- Status-Kacheln zum Filtern mit einem Klick
+- Ganzen Ordner mit Listen kombinieren, ein Excel-Arbeitsblatt je Status
 - Dateien per Häkchen-Liste oder Rechtsklick ausschließen
 - Mehrere Pool-Ordner möglich: nur die gewählten Ordner werden durchsucht
 - Farbige Tabelle: grün = gleich, rot = Pool ist neuer, gelb = deine Datei ist neuer
@@ -26,6 +28,25 @@ in deinem Ordner mit den gleichnamigen Dateien im Pool.
    per Rechtsklick (oder Entf-Taste) **Ausschließen**. Ausgeschlossene Dateien werden beim nächsten
    Vergleich übersprungen und nicht exportiert. Das gilt nur bis zum Schließen des Programms.
 6. Unten rechts das Format wählen (Excel, CSV oder OpenDocument) und auf **Liste speichern** klicken.
+   Als Dateiname wird der **Auftrag** vorgeschlagen: der Name der `.ildrw`-Schublade ohne Endung,
+   z. B. `13301(M409008061)_PoolCheck_2026-12-15.xlsx`. Gefunden wird sie, wenn „Mein Ordner“ selbst
+   (oder ein übergeordneter Ordner) `….ildrw` heißt, sonst als Ordner oder Datei `….ildrw` darin
+   (oberste Ebene zuerst, dann alphabetisch).
+7. **Status-Kacheln** über der Tabelle zeigen die Anzahl je Status (Alle, Abweichungen, Pool ist neuer,
+   …). Ein Klick auf eine Kachel zeigt nur diese Dateien, ein zweiter Klick wieder alle.
+8. **Listen kombinieren** (unten, oder im Menü *Datei*):
+   - **Ganzen Ordner mit Listen…**: alle PoolCheck-Listen (.xlsx, .csv, .ods) in einem Ordner auf einmal,
+     z. B. einem gemeinsamen Ordner auf dem Netzlaufwerk. Bereits kombinierte Listen und fremde Dateien
+     werden übersprungen. Der Ordner wird gemerkt.
+   - **Einzelne Listen auswählen…**: bestimmte Listen anklicken.
+
+   Jede Datei kommt nur einmal vor; steht sie in mehreren Listen, zählt die neueste (abweichende ältere
+   Einträge stehen im Hinweis). Die Spalte „Quelle“ zeigt die Herkunft. Zuerst werden die Abweichungen
+   gezeigt.
+9. **Gespeicherte Excel-/ODS-Datei:** neben „Vergleich“ (bzw. „Unterschiede“ und „Alle“ bei kombinierten
+   Listen) gibt es **ein Arbeitsblatt je Status** mit der Anzahl im Namen, z. B. „Pool ist neuer (12)“,
+   und das Blatt „Übersicht“ (mit Ordnern, Anzahl je Status und **Dauer der Suche**). So muss man in
+   Excel nicht filtern.
 
 Updates: Beim Start prüft das Programm, ob es eine neuere Version gibt (abschaltbar unter
 *Hilfe*). Manuell: *Hilfe → Nach Updates suchen*.
@@ -46,6 +67,16 @@ Die Adresse steht an zwei Stellen und muss dort übereinstimmen:
 |---|---|
 | `nightly` | Entwicklung: Neue Funktionen und Änderungen kommen hierher. Bei jedem Push laufen die Tests. |
 | `main` | Stabiler Stand. `nightly` wird per Pull Request nach `main` gemergt, wenn es fertig ist. Releases werden nur von `main` gebaut. |
+
+**Nightly testen:** Jeder Push auf `nightly` baut automatisch **PoolCheck Nightly** und stellt es
+als Pre-Release unter https://github.com/plange-dev/PoolCheck/releases/tag/nightly bereit
+(Setup `PoolCheck-Nightly_Setup_<Version>.exe`, z. B. 1.0.3.57 = nächste Version 1.0.3, Build 57).
+
+- Wird **neben** PoolCheck installiert: eigener Ordner, eigene Verknüpfung „PoolCheck Nightly“
+  (oranges Symbol), eigene Einstellungen (`%APPDATA%\PoolCheck Nightly`).
+- Holt sich Updates **nur** aus dem Pre-Release „nightly“. PoolCheck holt sich Updates nur aus den
+  normalen Releases. Beide stören sich nicht.
+- Lokal bauen: `build.bat nightly` (normale Version: `build.bat`).
 
 **Versionsnummern der Zweige:** `nightly` ist immer eine Nummer höher als das letzte Release
 (z. B. letztes Release 1.0.4 → nightly 1.0.5). Das stellt GitHub automatisch ein
@@ -107,6 +138,7 @@ poolcheck/
   __init__.py                   Versionsnummer, GitHub-Repository
   core.py                       Datum lesen und Ordner vergleichen
   export.py                     Speichern als .xlsx, .csv oder .ods
+  kombinieren.py                Gespeicherte Listen einlesen und zusammenführen
   updater.py                    Update über GitHub Releases
   gui.py                        Fenster (tkinter)
   einstellungen.py              Zuletzt benutzte Ordner merken

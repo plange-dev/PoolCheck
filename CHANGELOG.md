@@ -1,6 +1,29 @@
 # Änderungen
 
-## 1.0.2 (in Entwicklung, nightly)
+## 1.0.3 (in Entwicklung, nightly)
+- Neu: „Listen kombinieren...“ – mehrere gespeicherte Listen (.xlsx, .csv, .ods) zusammenführen,
+  ohne doppelte Dateien (neueste Liste zählt), mit Spalte „Quelle“. Im Programm werden zuerst die
+  Abweichungen gezeigt; die gespeicherte Datei hat die Blätter „Unterschiede“, „Alle“ und „Übersicht“.
+- Übersicht enthält jetzt auch die Anzahl der Abweichungen
+- Doppelklick auf eine Datei, die auf diesem Rechner nicht erreichbar ist, zeigt einen Hinweis
+- Neu: Status-Kacheln über der Tabelle (Anzahl je Status, Klick filtert); ersetzt „Nur Abweichungen zeigen“
+- Neu: „Listen kombinieren → Ganzen Ordner mit Listen…“ kombiniert alle Listen eines Ordners auf einmal
+- Neu: Gespeicherte .xlsx/.ods enthalten ein Arbeitsblatt je Status, z. B. „Pool ist neuer (12)“
+- Neu: Dauer der Suche in der Statuszeile und im Blatt „Übersicht“ der gespeicherten Liste
+- Neu: Beim Speichern steht der Auftrag im Dateinamen, z. B. „13301(M409008061)_PoolCheck_2026-12-15.xlsx“
+  (Name der .ildrw-Datei im eigenen Ordner); außerdem Zeile „Auftrag“ in der Übersicht
+- Behoben: Stand im Kopf-/Fußbereich nur ein Platzhalter (xx.xx.xx, TT.MM.JJ), wurde irgendein anderes
+  Datum aus dem Text genommen (z. B. aus einer Änderungsliste) und als alter Datumsstand angezeigt.
+  Jetzt: „Kein Datum gefunden“ mit Hinweis „kein Datum eingetragen, im Kopf-/Fußbereich steht „xx.xx.xx““.
+- Behoben: Auftrag wurde nicht erkannt, wenn die .ildrw ein Ordner (Interleaf-Schublade) ist, z. B. „Mein Ordner“ = „13301(M409008061).ildrw“
+- Behoben: Steht die Datums-Komponente am Ende des Satzes (Datum davor), wurde das Datum nicht gefunden.
+  Jetzt wird zuerst hinter, dann vor der Komponente gesucht und notfalls im ganzen Dokument
+  (Hinweis „Datum nicht an der Datums-Komponente, im Dokument gefunden“). Ein ausdrücklicher
+  Platzhalter wie xx.xx.xx bleibt „kein Datum“.
+- Behoben: Datum mit Formatwechseln zwischen den Ziffern (z. B. „0“ „8“ „.“ „0“ „1.2“ „5“) wurde nicht erkannt
+- Neu: „PoolCheck Nightly“ als Testversion, neben PoolCheck installierbar, mit eigenem Update-Kanal
+
+## 1.0.2
 - „Pfad einfügen...“ entfernt; Pool-Ordner werden nur noch über „Hinzufügen...“ ausgewählt
 - Behoben: Fehlermeldung bei „Nach Updates suchen“ führte zu einem Programmfehler
 - Behoben: In .ods-Dateien stand bei „Erstellt am“ kein lesbares Datum

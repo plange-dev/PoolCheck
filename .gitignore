@@ -5,6 +5,7 @@ __pycache__/
 venv/
 
 # Build-Ergebnisse
+poolcheck/_build_info.py
 build/
 dist/
 *.build/
