@@ -146,6 +146,17 @@ def finde_datum(daten: bytes) -> DatumsInfo:
         treffer = [m.group(1) for m in _KURZ_RE.finditer(daten)]
         aus_text = bool(treffer) and felder > 0
 
+    # Ein ausdrücklicher Platzhalter (z. B. xx.xx.xx) hat Vorrang: Das Dokument ist noch ohne
+    # gültigen Stand, auch wenn an einer anderen Stelle (z. B. einer zweiten Seitenvorlage)
+    # noch ein altes Datum steht. Das alte Datum wird im Hinweis genannt.
+    if eigene_platzhalter:
+        alte = sorted({t.decode("ascii") for t in treffer}, key=lambda t: parse_datum(t) or dt.date.min)
+        fehler = ("kein Datum eingetragen, im Kopf-/Fußbereich steht "
+                  + ", ".join(f"„{p}“" for p in eigene_platzhalter))
+        if alte:
+            fehler += "; an anderer Stelle steht noch " + ", ".join(alte)
+        return DatumsInfo(fehler=fehler)
+
     gefunden: dict[dt.date, str] = {}
     for roh in treffer:
         text = roh.decode("ascii")

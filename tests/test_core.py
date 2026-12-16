@@ -340,3 +340,12 @@ def test_datum_mit_formatwechseln_zwischen_den_ziffern():
     info = core.finde_datum(datei(zerlegt))
     assert info.text == "08.01.25"
     assert info.datum == dt.date(2025, 1, 8)
+
+
+def test_platzhalter_hat_vorrang_vor_altem_datum_in_zweitem_kopfbereich():
+    # So in 3.1WHB409_ex2.1BHB409(de).ildoc: ein Kopfbereich xx.xx.xx, ein zweiter noch 16.03.16
+    inhalt = VORLAGE + KOPF % b"xx.xx.xx" + b" ... " + KOPF % b"16.03.16" + b" ... " + FUSS % b"xx.xx.x\xf8"
+    info = core.finde_datum(inhalt)
+    assert info.datum is None
+    assert "„xx.xx.xx“" in info.fehler
+    assert "an anderer Stelle steht noch 16.03.16" in info.fehler

@@ -1,6 +1,11 @@
 # Änderungen
 
-## 1.0.3 (in Entwicklung, nightly)
+## 1.0.4 (in Entwicklung, nightly)
+- Behoben: Steht in einem Kopf-/Fußbereich „xx.xx.xx“, in einem anderen (z. B. zweite Seitenvorlage)
+  aber noch ein altes Datum, wurde das alte Datum angezeigt. Jetzt: „Kein Datum gefunden“ mit Hinweis
+  „… steht „xx.xx.xx“; an anderer Stelle steht noch 16.03.16“.
+
+## 1.0.3
 - Neu: „Listen kombinieren...“ – mehrere gespeicherte Listen (.xlsx, .csv, .ods) zusammenführen,
   ohne doppelte Dateien (neueste Liste zählt), mit Spalte „Quelle“. Im Programm werden zuerst die
   Abweichungen gezeigt; die gespeicherte Datei hat die Blätter „Unterschiede“, „Alle“ und „Übersicht“.
