@@ -1,6 +1,11 @@
 # Änderungen
 
 ## 1.0.4 (in Entwicklung, nightly)
+- Behoben: Eigener Stand des Dokuments („Erstellt:am“) hat jetzt Vorrang vor der Anzeige in der
+  Kopf-/Fußzeile („X:Datum“). QuickSilver schreibt dort beim Öffnen im Buch u. U. den Wert eines anderen
+  Kapitels hinein (z. B. 15.06.12 statt 01.02.08). Abweichende Kopfzeilen-Daten stehen im Hinweis.
+- Behoben: Der Name „Erstellt:am“ im Lisp-Text der Kopfzeile wurde als eigene Datumsstelle gezählt.
+- Der Inhalt einer Datums-Komponente wird jetzt genau gelesen (bis zu ihrem Ende), statt in der Umgebung zu suchen.
 - Behoben: Steht in einem Kopf-/Fußbereich „xx.xx.xx“, in einem anderen (z. B. zweite Seitenvorlage)
   aber noch ein altes Datum, wurde das alte Datum angezeigt. Jetzt: „Kein Datum gefunden“ mit Hinweis
   „… steht „xx.xx.xx“; an anderer Stelle steht noch 16.03.16“.

@@ -23,9 +23,9 @@ def test_normales_datum():
 
 
 def test_platzhalter_wird_ignoriert():
-    info = core.finde_datum(VORLAGE)
+    info = core.finde_datum(VORLAGE)        # nur die Vorlage "TT.MM.JJ", kein eingetragenes Datum
     assert info.datum is None
-    assert "kein Datum eingetragen" in info.fehler
+    assert "Datumsfeld vorhanden, aber leer" in info.fehler
 
 
 def test_platzhalter_xx_nimmt_kein_anderes_datum_aus_dem_text():
@@ -318,7 +318,8 @@ def test_komponente_am_satzende_datum_davor():
     inhalt = (VORLAGE + b" Kopfzeile \x0217.01.25 Seite \x00X:Datum\x00\x12\x00\x00\x00\x01\x02\x12\x04\x00"
               b" viel Text ohne Datum " * 2)
     info = core.finde_datum(inhalt)
-    assert info.text == "17.01.25" and info.hinweis == ""
+    # Die Komponente selbst ist leer; das Datum daneben wird über die Suche im Dokument gefunden
+    assert info.text == "17.01.25" and "im Dokument gefunden" in info.hinweis
 
 
 def test_datum_irgendwo_im_dokument_wenn_komponente_leer():
@@ -349,3 +350,25 @@ def test_platzhalter_hat_vorrang_vor_altem_datum_in_zweitem_kopfbereich():
     assert info.datum is None
     assert "„xx.xx.xx“" in info.fehler
     assert "an anderer Stelle steht noch 16.03.16" in info.fehler
+
+
+def test_eigenes_erstellt_am_hat_vorrang_vor_kopfzeile():
+    # So in 4.0WHB(de).ildoc nach dem Speichern: Kopfzeile (X:Datum) zeigt 15.06.12, von QuickSilver
+    # aus dem Buch übernommen; der eigene Stand ("Erstellt:am" im Dokument) ist 01.02.08.
+    lisp = b'(tell ileaf::*load-object* mid:put-data :variable-tag "Erstellt:am")'
+    inhalt = VORLAGE + KOPF % b"15.06.12" + lisp + b" ... " + FUSS % b"01.02.08"
+    info = core.finde_datum(inhalt)
+    assert info.text == "01.02.08"
+    assert "Kopf-/Fußzeile zeigt 15.06.12" in info.hinweis
+
+
+def test_name_im_lisp_text_zaehlt_nicht():
+    # Der Name "Erstellt:am" im Lisp-Text darf nicht das Datum der Kopfzeile davor "erben"
+    lisp = b'(tell ileaf::*load-object* mid:put-data :variable-tag "Erstellt:am")'
+    inhalt = VORLAGE + KOPF % b"15.06.12" + lisp
+    info = core.finde_datum(inhalt)
+    assert info.text == "15.06.12" and info.hinweis == ""     # nur Kopfzeile vorhanden -> Ersatz
+
+
+def test_ohne_eigenes_datum_zaehlt_die_kopfzeile():
+    assert core.finde_datum(VORLAGE + KOPF % b"17.01.25").text == "17.01.25"
