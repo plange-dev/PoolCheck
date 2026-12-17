@@ -10,6 +10,7 @@ import datetime as dt
 import fnmatch
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Optional, Union
 
@@ -277,6 +278,25 @@ def _passt(name: str, muster: Iterable[str]) -> bool:
     return any(fnmatch.fnmatchcase(name, m.lower()) for m in muster)
 
 
+# Ordner, in denen nie gesucht wird (archivierte Aufträge). Vergleich ohne Groß-/Kleinschreibung,
+# "ä" und "ae" gelten gleich.
+GESPERRTE_ORDNER = {"archivierte auftraege"}
+
+
+def _ordnername_normal(name: str) -> str:
+    name = unicodedata.normalize("NFC", name).lower()
+    return name.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss").strip()
+
+
+def ist_gesperrter_ordner(name: str) -> bool:
+    return _ordnername_normal(name) in GESPERRTE_ORDNER
+
+
+def im_gesperrten_ordner(pfad: str) -> bool:
+    """True, wenn irgendein Ordner im Pfad "Archivierte Aufträge"/"Archivierte Auftraege" heißt."""
+    return any(ist_gesperrter_ordner(teil) for teil in re.split(r"[\\/]+", pfad))
+
+
 def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
                    fortschritt: Optional[Fortschritt] = None,
                    abbruch: Optional[Abbruch] = None,
@@ -288,8 +308,10 @@ def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
             raise Abgebrochen()
 
     if rekursiv:
-        for wurzel, _ordner, dateien in os.walk(ordner):
+        for wurzel, unterordner, dateien in os.walk(ordner):
             pruefe_abbruch()
+            # archivierte Aufträge gar nicht erst betreten
+            unterordner[:] = [u for u in unterordner if not ist_gesperrter_ordner(u)]
             for name in dateien:
                 if _passt(name, muster):
                     ergebnis.append(os.path.join(wurzel, name))
@@ -313,6 +335,8 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
     index: dict[str, list[str]] = {}
     gesehen: set[str] = set()   # gleiche Datei nicht doppelt, falls sich Ordner überschneiden
     for nr, ordner in enumerate(pool_ordner, start=1):
+        if im_gesperrten_ordner(ordner):
+            continue          # Pool-Ordner liegt selbst in "Archivierte Aufträge"
         text = f"Suche Dateien im Pool ({nr} von {len(pool_ordner)}): {ordner}"
         if fortschritt:
             fortschritt(0, 0, text)

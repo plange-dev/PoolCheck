@@ -1,6 +1,10 @@
 # Änderungen
 
-## 1.0.4 (in Entwicklung, nightly)
+## 1.0.5 (in Entwicklung, nightly)
+- Neu: Ordner „Archivierte Aufträge“ bzw. „Archivierte Auftraege“ werden nie durchsucht (auch nicht
+  als Pool-Ordner selbst; dann erscheint ein Hinweis beim Start).
+
+## 1.0.4
 - Neu: _ALT-Ordner im Pool (Name ist „alt“ oder enthält „_ALT“, z. B. „alt.ildrw“, „408_ALT.ilcab“, auch als Pool-Ordner selbst) werden
   nicht mehr gepflegt: Kopien dort zählen beim Vergleich nicht. Liegt eine Datei im Pool nur in _ALT,
   bekommt sie den Status „Nur in _ALT“ und erscheint nur im Reiter „_ALT“ bzw. im Blatt „_ALT (n)“

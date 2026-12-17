@@ -437,3 +437,23 @@ def test_pool_ordner_selbst_ist_alt(tmp_path):
     (alt / "de.ildrw" / "a.ildoc").write_bytes(datei(b"01.01.10"))
     e = core.vergleiche(str(mein), [str(alt)], ["*.ildoc"])[0]
     assert e.status == core.NUR_ALT and len(e.alt) == 1
+
+
+def test_archivierte_auftraege_werden_nicht_durchsucht(tmp_path):
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    mein.mkdir()
+    for unter in ("Archivierte Aufträge/707.ilcab", "ARCHIVIERTE AUFTRAEGE/708.ilcab", "Aktuell/707.ilcab"):
+        (pool / unter).mkdir(parents=True)
+    (mein / "a.ildoc").write_bytes(datei(b"01.01.20"))
+    (mein / "b.ildoc").write_bytes(datei(b"01.01.20"))
+    (pool / "Archivierte Aufträge" / "707.ilcab" / "a.ildoc").write_bytes(datei(b"05.05.25"))
+    (pool / "ARCHIVIERTE AUFTRAEGE" / "708.ilcab" / "b.ildoc").write_bytes(datei(b"05.05.25"))
+    (pool / "Aktuell" / "707.ilcab" / "a.ildoc").write_bytes(datei(b"01.01.20"))
+    ergebnis = {e.datei: e for e in core.vergleiche(str(mein), [str(pool)], ["*.ildoc"])}
+    assert ergebnis["a.ildoc"].status == core.GLEICH and "2×" not in ergebnis["a.ildoc"].hinweis
+    assert ergebnis["b.ildoc"].status == core.NICHT_IM_POOL
+    # Pool-Ordner, der selbst im Archiv liegt, wird übersprungen
+    e = core.vergleiche(str(mein), [str(pool / "Archivierte Aufträge" / "707.ilcab")], ["*.ildoc"])
+    assert {x.status for x in e} == {core.NICHT_IM_POOL}
+    assert core.im_gesperrten_ordner(r"V:\Pool\Archivierte Auftraege\x\a.ildoc")
+    assert not core.im_gesperrten_ordner(r"V:\Pool\Archivierte\a.ildoc")

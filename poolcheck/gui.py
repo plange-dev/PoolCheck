@@ -334,6 +334,10 @@ class App(tk.Tk):
         if not pool:
             messagebox.showwarning(APP_NAME, "Bitte mindestens einen Pool-Ordner hinzufügen.", parent=self)
             return
+        gesperrt = [p for p in pool if core.im_gesperrten_ordner(p)]
+        if gesperrt:
+            messagebox.showinfo(APP_NAME, "Diese Pool-Ordner liegen in „Archivierte Aufträge“ und werden "
+                                "nicht durchsucht:\n\n" + "\n".join(gesperrt), parent=self)
         fehlend = [p for p in pool if not os.path.isdir(p)]
         if fehlend:
             messagebox.showwarning(APP_NAME, "Diese Pool-Ordner gibt es nicht oder sie sind nicht erreichbar:\n\n"
