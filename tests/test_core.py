@@ -387,38 +387,42 @@ def test_alt_ordner_erkennen():
     assert not core.ist_alt_pfad(r"V:\pool\de.ildrw\_ALT.ildoc")     # Datei, kein Ordner
 
 
-def test_alt_fundstellen_werden_mitverglichen_und_aufgelistet(tmp_path):
+def test_alt_zaehlt_nicht_und_steht_nur_im_alt_blatt(tmp_path):
     from openpyxl import load_workbook
     from poolcheck import export
 
     mein, pool = tmp_path / "mein", tmp_path / "pool"
-    (pool / "_ALT.ilfdr").mkdir(parents=True)
-    (pool / "Kap.ilfdr").mkdir()
+    (pool / "408_ALT.ilcab").mkdir(parents=True)
+    (pool / "408.ilcab").mkdir()
     mein.mkdir()
     (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
-    (pool / "Kap.ilfdr" / "a.ildoc").write_bytes(datei(b"06.10.16"))
-    (pool / "_ALT.ilfdr" / "a.ildoc").write_bytes(datei(b"01.01.10"))
+    (pool / "408.ilcab" / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "408_ALT.ilcab" / "a.ildoc").write_bytes(datei(b"01.01.25"))   # neuer, zählt aber nicht
     (mein / "b.ildoc").write_bytes(datei(b"01.01.20"))
-    (pool / "_ALT.ilfdr" / "b.ildoc").write_bytes(datei(b"01.01.20"))   # nur in _ALT: wird verglichen
+    (pool / "408_ALT.ilcab" / "b.ildoc").write_bytes(datei(b"01.01.21"))   # nur in _ALT
+    (mein / "c.ildoc").write_bytes(datei(b"01.01.20"))
 
     ergebnis = {e.datei: e for e in core.vergleiche(str(mein), [str(pool)], ["*.ildoc"])}
-    assert ergebnis["a.ildoc"].status == core.GLEICH
-    assert ergebnis["b.ildoc"].status == core.GLEICH                       # mitverglichen
-    assert [d for _p, d in ergebnis["a.ildoc"].alt] == ["01.01.10"]
-    assert "1× in _ALT" in ergebnis["a.ildoc"].hinweis
+    assert ergebnis["a.ildoc"].status == core.GLEICH                     # _ALT-Kopie ignoriert
+    assert "in _ALT (zählt nicht)" in ergebnis["a.ildoc"].hinweis
+    assert ergebnis["b.ildoc"].status == core.NUR_ALT
+    assert ergebnis["c.ildoc"].status == core.NICHT_IM_POOL
 
     zeilen = {z.datei: z for z in core.alt_zeilen(ergebnis.values())}
-    assert zeilen["a.ildoc"].status == core.MEINE_NEUER and zeilen["a.ildoc"].pool_datum == "01.01.10"
-    assert zeilen["b.ildoc"].hinweis == "für den Vergleich verwendet"
+    assert set(zeilen) == {"a.ildoc", "b.ildoc"}
+    assert "nur in _ALT" in zeilen["b.ildoc"].hinweis
+    assert "auch im aktuellen Pool" in zeilen["a.ildoc"].hinweis
 
     pfad = tmp_path / "x.xlsx"
     export.exportiere(list(ergebnis.values()), str(pfad), str(mein), [str(pool)])
     wb = load_workbook(pfad)
     assert "_ALT (2)" in wb.sheetnames
-    kopf = [c.value for c in wb["_ALT (2)"][1]]
-    assert "_ALT-Datum" in kopf and "_ALT-Pfad" in kopf
+    assert [z[0] for z in wb["Vergleich"].iter_rows(values_only=True)][1:] and \
+        "b.ildoc" not in [z[0] for z in wb["Vergleich"].iter_rows(values_only=True)]
+    assert not any(n.startswith("Nur in _ALT") for n in wb.sheetnames)
     werte = {z[0].value: z[1].value for z in wb["Übersicht"].iter_rows()}
-    assert werte["In _ALT gefunden"] == "2 Fundstelle(n) bei 2 Datei(en)"
+    assert werte["Dateien gesamt"] == 2
+    assert werte["In _ALT gefunden"] == "2 Datei(en), davon 1 nur in _ALT (nicht verglichen)"
     export.exportiere(list(ergebnis.values()), str(tmp_path / "x.ods"), str(mein), [str(pool)])
 
 
@@ -429,4 +433,4 @@ def test_pool_ordner_selbst_ist_alt(tmp_path):
     (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
     (alt / "de.ildrw" / "a.ildoc").write_bytes(datei(b"01.01.10"))
     e = core.vergleiche(str(mein), [str(alt)], ["*.ildoc"])[0]
-    assert [d for _p, d in e.alt] == ["01.01.10"]
+    assert e.status == core.NUR_ALT and len(e.alt) == 1

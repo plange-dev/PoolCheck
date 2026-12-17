@@ -1,9 +1,10 @@
 # Änderungen
 
 ## 1.0.4 (in Entwicklung, nightly)
-- Neu: Dateien, die im Pool in einem _ALT-Ordner liegen (Name enthält „_ALT“, z. B. „408_ALT.ilcab“, „_ALT.ilfdr“, „_Alt_2019“; auch als Pool-Ordner selbst), werden
-  gesondert aufgeführt: Reiter „_ALT im Pool“ im Programm und Blatt „_ALT (n)“ in der Excel-/ODS-Liste,
-  eine Zeile je Fundstelle mit Datum und Ordner. Sie werden weiterhin mitverglichen; Hinweis „n× in _ALT“.
+- Neu: _ALT-Ordner im Pool (Name enthält „_ALT“, z. B. „408_ALT.ilcab“, auch als Pool-Ordner selbst) werden
+  nicht mehr gepflegt: Kopien dort zählen beim Vergleich nicht. Liegt eine Datei im Pool nur in _ALT,
+  bekommt sie den Status „Nur in _ALT“ und erscheint nur im Reiter „_ALT“ bzw. im Blatt „_ALT (n)“
+  (eine Zeile je Datei mit _ALT-Ordner), nicht unter Alle/Abweichungen/Nicht im Pool.
 - Behoben: Eigener Stand des Dokuments („Erstellt:am“) hat jetzt Vorrang vor der Anzeige in der
   Kopf-/Fußzeile („X:Datum“). QuickSilver schreibt dort beim Öffnen im Buch u. U. den Wert eines anderen
   Kapitels hinein (z. B. 15.06.12 statt 01.02.08). Abweichende Kopfzeilen-Daten stehen im Hinweis.

@@ -56,8 +56,8 @@ def ist_kombiniert(ergebnisse: list[core.Ergebnis]) -> bool:
 
 def _spalten(kombiniert: bool, alt: bool = False) -> list[tuple[str, int]]:
     spalten = SPALTEN + [QUELLE_SPALTE] if kombiniert else list(SPALTEN)
-    if alt:   # Blatt "_ALT": Pool-Spalten beziehen sich auf die Datei im _ALT-Ordner
-        spalten = [("_ALT-Datum" if t == "Pool-Datum" else "_ALT-Pfad" if t == "Pool-Pfad" else t, b)
+    if alt:   # Blatt "_ALT": Pfad der Fundstelle im _ALT-Ordner, Hinweis = Ordner
+        spalten = [("_ALT-Pfad" if t == "Pool-Pfad" else "_ALT-Ordner" if t == "Hinweis" else t, b)
                    for t, b in spalten]
     return spalten
 
@@ -83,7 +83,10 @@ def _blaetter(ergebnisse: list[core.Ergebnis]) -> list[tuple[str, list[core.Erge
     """Normale Liste: "Vergleich" (alle). Kombinierte Liste: "Unterschiede" und "Alle".
     Danach je Status ein eigenes Blatt mit Anzahl im Namen, z. B. "Pool ist neuer (12)",
     damit man nicht filtern muss. Blätter ohne Einträge entfallen."""
-    if ist_kombiniert(ergebnisse):
+    # Dateien, die im Pool nur in _ALT liegen, erscheinen ausschließlich im Blatt "_ALT"
+    alle = ergebnisse
+    ergebnisse = [e for e in alle if e.status != core.NUR_ALT]
+    if ist_kombiniert(alle):
         blaetter = [("Unterschiede", [e for e in ergebnisse if e.status != core.GLEICH]), ("Alle", ergebnisse)]
     else:
         blaetter = [("Vergleich", ergebnisse)]
@@ -93,8 +96,8 @@ def _blaetter(ergebnisse: list[core.Ergebnis]) -> list[tuple[str, list[core.Erge
         inhalt = [e for e in ergebnisse if e.status == status]
         if inhalt:
             blaetter.append((_blattname(f"{status} ({len(inhalt)})"), inhalt))
-    # Fundstellen in _ALT-Ordnern im Pool: eine Zeile je Fundstelle
-    alt = core.alt_zeilen(ergebnisse)
+    # Dateien, die im Pool (auch) in einem _ALT-Ordner liegen: eine Zeile je Datei
+    alt = core.alt_zeilen(alle)
     if alt:
         blaetter.append((_blattname(f"_ALT ({len(alt)})"), alt))
     return blaetter
@@ -121,20 +124,22 @@ def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[s
             ("Pool-Ordner" if i == 0 else "", ordner) for i, ordner in enumerate(pool_liste or [""])
         ]
     zaehler = Counter(e.status for e in ergebnisse)
-    abweichungen = len(ergebnisse) - zaehler.get(core.GLEICH, 0)
+    nur_alt = zaehler.get(core.NUR_ALT, 0)
+    verglichen = len(ergebnisse) - nur_alt
+    abweichungen = verglichen - zaehler.get(core.GLEICH, 0)
+    in_alt = sum(1 for e in ergebnisse if e.alt)
     return [
         ("Erstellt am", dt.datetime.now().replace(microsecond=0)),
         ("Programm", f"{APP_NAME} {__version__}"),
     ] + ([("Auftrag", auftrag)] if auftrag else []) + herkunft + (
         [("Dauer der Suche", core.dauer_text(dauer))] if dauer is not None else []
     ) + [
-        ("Dateien gesamt", len(ergebnisse)),
+        ("Dateien gesamt", verglichen),
         ("Abweichungen", abweichungen),
     ] + (
-        [("In _ALT gefunden", f"{n} Fundstelle(n) bei {sum(1 for e in ergebnisse if e.alt)} Datei(en)")]
-        if (n := sum(len(e.alt) for e in ergebnisse)) else []
-    ) + [
-    ] + [(status, zaehler.get(status, 0)) for status in FARBEN] + (
+        [("In _ALT gefunden", f"{in_alt} Datei(en), davon {nur_alt} nur in _ALT (nicht verglichen)")]
+        if in_alt else []
+    ) + [(status, zaehler.get(status, 0)) for status in FARBEN] + (
         [("Ausgeschlossen", f"{ausgeschlossen} Datei(en), nicht geprüft")] if ausgeschlossen else [])
 
 
