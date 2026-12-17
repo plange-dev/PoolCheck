@@ -304,8 +304,11 @@ def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
 
 def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[str],
                          fortschritt: Optional[Fortschritt] = None,
-                         abbruch: Optional[Abbruch] = None) -> dict[str, list[str]]:
-    """Dateiname (klein) -> alle Fundstellen in den Pool-Ordnern, in der Reihenfolge der Ordner."""
+                         abbruch: Optional[Abbruch] = None,
+                         alt_menge: Optional[set[str]] = None) -> dict[str, list[str]]:
+    """Dateiname (klein) -> alle Fundstellen in den Pool-Ordnern, in der Reihenfolge der Ordner.
+    alt_menge: wird mit den Fundstellen in _ALT-Ordnern gefüllt (geprüft werden der Pool-Ordner
+    selbst und alles darunter, nicht die Ordner darüber)."""
     index: dict[str, list[str]] = {}
     gesehen: set[str] = set()   # gleiche Datei nicht doppelt, falls sich Ordner überschneiden
     for nr, ordner in enumerate(pool_ordner, start=1):
@@ -318,6 +321,10 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
                 continue
             gesehen.add(schluessel)
             index.setdefault(os.path.basename(pfad).lower(), []).append(pfad)
+            # Der Pool-Ordner selbst zählt mit (z. B. "…\\408_ALT.ilcab" als Pool-Ordner), höher liegende nicht
+            unter = os.path.join(os.path.basename(os.path.normpath(ordner)), os.path.relpath(pfad, ordner))
+            if alt_menge is not None and ist_alt_pfad(unter):
+                alt_menge.add(pfad)
     return index
 
 
@@ -406,7 +413,8 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
     melde = fortschritt or (lambda a, g, t: None)
     if isinstance(pool_ordner, str):
         pool_ordner = [pool_ordner]
-    pool_index = pool_index_erstellen(pool_ordner, rekursiv, muster, melde, abbruch)
+    alt_menge: set[str] = set()
+    pool_index = pool_index_erstellen(pool_ordner, rekursiv, muster, melde, abbruch, alt_menge)
 
     melde(0, 0, "Suche Dateien in deinem Ordner ...")
     meine = dateien_finden(mein_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien in deinem Ordner ...")
@@ -421,19 +429,22 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
             raise Abgebrochen()
         name = os.path.basename(pfad)
         melde(nr - 1, gesamt, f"Prüfe Datei {nr} von {gesamt}: {name}")
-        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower(), [])))
+        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower(), []), alt_menge))
 
     melde(gesamt, gesamt, "Fertig.")
     return ergebnisse
 
 
-ALT_ORDNER = "_alt"
+# _ALT-Ordner: Name (ohne Interleaf-Endung wie .ilcab/.ilfdr/.ildrw) enthält "_ALT" als eigenes
+# Namensteil, z. B. "408_ALT.ilcab", "_ALT.ilfdr", "_Alt_2019". Nicht: "Alt", "ALTERNATIV", "Kap_ALTE".
+_ALT_RE = re.compile(r"(?:^|_)alt(?:$|_)", re.IGNORECASE)
 
 
 def ist_alt_pfad(pfad: str) -> bool:
-    """True, wenn die Datei in einem _ALT-Ordner liegt (auch "_ALT.ilfdr", "_Alt_2019" usw.)."""
+    """True, wenn die Datei in einem _ALT-Ordner liegt."""
     for teil in re.split(r"[\\/]+", pfad)[:-1]:      # nur Ordner, nicht der Dateiname
-        if os.path.splitext(teil)[0].lower().startswith(ALT_ORDNER) or teil.lower().startswith(ALT_ORDNER):
+        stamm = re.sub(r"\.il[a-z]{3}$", "", teil, flags=re.IGNORECASE)
+        if "_" in stamm and _ALT_RE.search(stamm):
             return True
     return False
 
@@ -460,7 +471,8 @@ def alt_zeilen(ergebnisse: Iterable["Ergebnis"]) -> list["Ergebnis"]:
     return zeilen
 
 
-def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) -> Ergebnis:
+def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]],
+                     alt_menge: Optional[set[str]] = None) -> Ergebnis:
     if isinstance(pool_pfade, str):
         pool_pfade = [pool_pfade]
     pool_pfade = pool_pfade or []
@@ -497,7 +509,7 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) ->
     # Fundstellen in _ALT-Ordnern (werden weiter mitverglichen, aber gesondert aufgelistet)
     alt: list[tuple[str, str]] = []
     for p in pool_pfade:
-        if ist_alt_pfad(p):
+        if (p in alt_menge) if alt_menge is not None else ist_alt_pfad(p):
             info = pool if (p == pool_pfad and pool is not None) else datum_aus_datei(p)
             alt.append((p, info.text or "-"))
     if alt:

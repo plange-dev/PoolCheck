@@ -379,7 +379,11 @@ def test_alt_ordner_erkennen():
     assert core.ist_alt_pfad(r"V:\pool\_Alt.ilfdr\unter\x.ildoc")
     assert core.ist_alt_pfad("/pool/_alt_2019/x.ildoc")
     assert not core.ist_alt_pfad(r"V:\pool\Alt\x.ildoc")
-    assert not core.ist_alt_pfad(r"V:\pool\Kap_ALT\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\desktop35.ileaf\QuickSilver.ilcab\408_ALT.ilcab\de.ildrw\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\pool\408_alt_2019.ilcab\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\408_ALTERNATIV.ilcab\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\Kap_ALTE.ilfdr\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\408.ilcab\x.ildoc")
     assert not core.ist_alt_pfad(r"V:\pool\de.ildrw\_ALT.ildoc")     # Datei, kein Ordner
 
 
@@ -416,3 +420,13 @@ def test_alt_fundstellen_werden_mitverglichen_und_aufgelistet(tmp_path):
     werte = {z[0].value: z[1].value for z in wb["Übersicht"].iter_rows()}
     assert werte["In _ALT gefunden"] == "2 Fundstelle(n) bei 2 Datei(en)"
     export.exportiere(list(ergebnis.values()), str(tmp_path / "x.ods"), str(mein), [str(pool)])
+
+
+def test_pool_ordner_selbst_ist_alt(tmp_path):
+    mein, alt = tmp_path / "mein", tmp_path / "408_ALT.ilcab"
+    (alt / "de.ildrw").mkdir(parents=True)
+    mein.mkdir()
+    (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (alt / "de.ildrw" / "a.ildoc").write_bytes(datei(b"01.01.10"))
+    e = core.vergleiche(str(mein), [str(alt)], ["*.ildoc"])[0]
+    assert [d for _p, d in e.alt] == ["01.01.10"]

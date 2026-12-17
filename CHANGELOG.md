@@ -1,7 +1,7 @@
 # Änderungen
 
 ## 1.0.4 (in Entwicklung, nightly)
-- Neu: Dateien, die im Pool in einem _ALT-Ordner liegen (z. B. „_ALT“, „_ALT.ilfdr“, „_Alt_2019“), werden
+- Neu: Dateien, die im Pool in einem _ALT-Ordner liegen (Name enthält „_ALT“, z. B. „408_ALT.ilcab“, „_ALT.ilfdr“, „_Alt_2019“; auch als Pool-Ordner selbst), werden
   gesondert aufgeführt: Reiter „_ALT im Pool“ im Programm und Blatt „_ALT (n)“ in der Excel-/ODS-Liste,
   eine Zeile je Fundstelle mit Datum und Ordner. Sie werden weiterhin mitverglichen; Hinweis „n× in _ALT“.
 - Behoben: Eigener Stand des Dokuments („Erstellt:am“) hat jetzt Vorrang vor der Anzeige in der
