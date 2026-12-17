@@ -23,9 +23,9 @@ def test_normales_datum():
 
 
 def test_platzhalter_wird_ignoriert():
-    info = core.finde_datum(VORLAGE)
+    info = core.finde_datum(VORLAGE)        # nur die Vorlage "TT.MM.JJ", kein eingetragenes Datum
     assert info.datum is None
-    assert "kein Datum eingetragen" in info.fehler
+    assert "Datumsfeld vorhanden, aber leer" in info.fehler
 
 
 def test_platzhalter_xx_nimmt_kein_anderes_datum_aus_dem_text():
@@ -318,7 +318,8 @@ def test_komponente_am_satzende_datum_davor():
     inhalt = (VORLAGE + b" Kopfzeile \x0217.01.25 Seite \x00X:Datum\x00\x12\x00\x00\x00\x01\x02\x12\x04\x00"
               b" viel Text ohne Datum " * 2)
     info = core.finde_datum(inhalt)
-    assert info.text == "17.01.25" and info.hinweis == ""
+    # Die Komponente selbst ist leer; das Datum daneben wird über die Suche im Dokument gefunden
+    assert info.text == "17.01.25" and "im Dokument gefunden" in info.hinweis
 
 
 def test_datum_irgendwo_im_dokument_wenn_komponente_leer():
@@ -340,3 +341,99 @@ def test_datum_mit_formatwechseln_zwischen_den_ziffern():
     info = core.finde_datum(datei(zerlegt))
     assert info.text == "08.01.25"
     assert info.datum == dt.date(2025, 1, 8)
+
+
+def test_platzhalter_hat_vorrang_vor_altem_datum_in_zweitem_kopfbereich():
+    # So in 3.1WHB409_ex2.1BHB409(de).ildoc: ein Kopfbereich xx.xx.xx, ein zweiter noch 16.03.16
+    inhalt = VORLAGE + KOPF % b"xx.xx.xx" + b" ... " + KOPF % b"16.03.16" + b" ... " + FUSS % b"xx.xx.x\xf8"
+    info = core.finde_datum(inhalt)
+    assert info.datum is None
+    assert "„xx.xx.xx“" in info.fehler
+    assert "an anderer Stelle steht noch 16.03.16" in info.fehler
+
+
+def test_eigenes_erstellt_am_hat_vorrang_vor_kopfzeile():
+    # So in 4.0WHB(de).ildoc nach dem Speichern: Kopfzeile (X:Datum) zeigt 15.06.12, von QuickSilver
+    # aus dem Buch übernommen; der eigene Stand ("Erstellt:am" im Dokument) ist 01.02.08.
+    lisp = b'(tell ileaf::*load-object* mid:put-data :variable-tag "Erstellt:am")'
+    inhalt = VORLAGE + KOPF % b"15.06.12" + lisp + b" ... " + FUSS % b"01.02.08"
+    info = core.finde_datum(inhalt)
+    assert info.text == "01.02.08"
+    assert "Kopf-/Fußzeile zeigt 15.06.12" in info.hinweis
+
+
+def test_name_im_lisp_text_zaehlt_nicht():
+    # Der Name "Erstellt:am" im Lisp-Text darf nicht das Datum der Kopfzeile davor "erben"
+    lisp = b'(tell ileaf::*load-object* mid:put-data :variable-tag "Erstellt:am")'
+    inhalt = VORLAGE + KOPF % b"15.06.12" + lisp
+    info = core.finde_datum(inhalt)
+    assert info.text == "15.06.12" and info.hinweis == ""     # nur Kopfzeile vorhanden -> Ersatz
+
+
+def test_ohne_eigenes_datum_zaehlt_die_kopfzeile():
+    assert core.finde_datum(VORLAGE + KOPF % b"17.01.25").text == "17.01.25"
+
+
+def test_alt_ordner_erkennen():
+    assert core.ist_alt_pfad(r"V:\pool\_ALT\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\pool\_Alt.ilfdr\unter\x.ildoc")
+    assert core.ist_alt_pfad("/pool/_alt_2019/x.ildoc")
+    assert core.ist_alt_pfad(r"V:\pool\707.ilcab\alt.ildrw\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\pool\707.ilcab\Alt.ildr\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\pool\Alt\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\Altbestand.ildrw\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\desktop35.ileaf\QuickSilver.ilcab\408_ALT.ilcab\de.ildrw\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\pool\408_alt_2019.ilcab\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\408_ALTERNATIV.ilcab\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\Kap_ALTE.ilfdr\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\408.ilcab\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\de.ildrw\_ALT.ildoc")     # Datei, kein Ordner
+
+
+def test_alt_zaehlt_nicht_und_steht_nur_im_alt_blatt(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    (pool / "408_ALT.ilcab").mkdir(parents=True)
+    (pool / "408.ilcab").mkdir()
+    mein.mkdir()
+    (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "408.ilcab" / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "408_ALT.ilcab" / "a.ildoc").write_bytes(datei(b"01.01.25"))   # neuer, zählt aber nicht
+    (mein / "b.ildoc").write_bytes(datei(b"01.01.20"))
+    (pool / "408_ALT.ilcab" / "b.ildoc").write_bytes(datei(b"01.01.21"))   # nur in _ALT
+    (mein / "c.ildoc").write_bytes(datei(b"01.01.20"))
+
+    ergebnis = {e.datei: e for e in core.vergleiche(str(mein), [str(pool)], ["*.ildoc"])}
+    assert ergebnis["a.ildoc"].status == core.GLEICH                     # _ALT-Kopie ignoriert
+    assert "in _ALT (zählt nicht)" in ergebnis["a.ildoc"].hinweis
+    assert ergebnis["b.ildoc"].status == core.NUR_ALT
+    assert ergebnis["c.ildoc"].status == core.NICHT_IM_POOL
+
+    zeilen = {z.datei: z for z in core.alt_zeilen(ergebnis.values())}
+    assert set(zeilen) == {"a.ildoc", "b.ildoc"}
+    assert "nur in _ALT" in zeilen["b.ildoc"].hinweis
+    assert "auch im aktuellen Pool" in zeilen["a.ildoc"].hinweis
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(list(ergebnis.values()), str(pfad), str(mein), [str(pool)])
+    wb = load_workbook(pfad)
+    assert "_ALT (2)" in wb.sheetnames
+    assert [z[0] for z in wb["Vergleich"].iter_rows(values_only=True)][1:] and \
+        "b.ildoc" not in [z[0] for z in wb["Vergleich"].iter_rows(values_only=True)]
+    assert not any(n.startswith("Nur in _ALT") for n in wb.sheetnames)
+    werte = {z[0].value: z[1].value for z in wb["Übersicht"].iter_rows()}
+    assert werte["Dateien gesamt"] == 2
+    assert werte["In _ALT gefunden"] == "2 Datei(en), davon 1 nur in _ALT (nicht verglichen)"
+    export.exportiere(list(ergebnis.values()), str(tmp_path / "x.ods"), str(mein), [str(pool)])
+
+
+def test_pool_ordner_selbst_ist_alt(tmp_path):
+    mein, alt = tmp_path / "mein", tmp_path / "408_ALT.ilcab"
+    (alt / "de.ildrw").mkdir(parents=True)
+    mein.mkdir()
+    (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (alt / "de.ildrw" / "a.ildoc").write_bytes(datei(b"01.01.10"))
+    e = core.vergleiche(str(mein), [str(alt)], ["*.ildoc"])[0]
+    assert e.status == core.NUR_ALT and len(e.alt) == 1

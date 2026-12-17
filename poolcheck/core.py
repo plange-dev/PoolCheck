@@ -10,7 +10,7 @@ import datetime as dt
 import fnmatch
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Optional, Union
 
 # --- Status-Texte -----------------------------------------------------------
@@ -19,6 +19,7 @@ POOL_NEUER = "Pool ist neuer"
 MEINE_NEUER = "Meine ist neuer"
 NICHT_IM_POOL = "Nicht im Pool"
 KEIN_DATUM = "Kein Datum gefunden"
+NUR_ALT = "Nur in _ALT"          # im Pool nur in einem _ALT-Ordner: wird nicht verglichen
 
 # --- Suchmuster ---------------------------------------------------------------
 # Markierte Ziffern (0xB0–0xB9) und markierten Punkt (0xAE) zurückwandeln.
@@ -60,6 +61,8 @@ class Ergebnis:
     pfad: str
     pool_pfad: str = ""
     quelle: str = ""      # nur bei kombinierten Listen: aus welcher Liste der Eintrag stammt
+    # Fundstellen der Datei in _ALT-Ordnern im Pool (zählen nicht beim Vergleich)
+    alt: list[str] = field(default_factory=list)
 
 
 # Fortschritt: (aktuell, gesamt, text). gesamt == 0 heißt: Anzahl noch unbekannt.
@@ -98,13 +101,39 @@ def _ohne_formatwechsel(abschnitt: bytes) -> bytes:
     return _FORMATWECHSEL_RE.sub(b"", abschnitt)
 
 
+# Aufbau einer Komponente direkt hinter ihrem Namen:
+#   \x00 <n> \x00\x00\x00\x01 … \x02 <n> <Inhalt> \x04
+# z. B. "X:Datum\x00\x03\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x02\x03\x0c4 - 1\x0015.06.12\x04"
+_KOMPONENTE_RE = re.compile(rb"\x00([\s\S])\x00\x00\x00\x01[\s\S]{0,16}?\x02\1([^\x04]{0,300})\x04")
+
+
+def _eintrag_der_komponente(daten: bytes, ende: int) -> tuple[bool, Optional[bytes]]:
+    """(Struktur erkannt?, Eintrag) aus dem Inhalt der Komponente, die bei ende beginnt."""
+    m = _KOMPONENTE_RE.match(daten, ende)
+    if not m:
+        return False, None
+    vorlage: Optional[bytes] = None
+    for t in _EINTRAG_RE.finditer(_ohne_formatwechsel(m.group(2))):
+        if _ist_vorlage(t.group(1)):
+            vorlage = vorlage or t.group(1)
+            continue
+        return True, t.group(1)
+    return True, vorlage
+
+
 def _naechster_eintrag(daten: bytes, start: int, ende: int) -> Optional[bytes]:
     """Datumsähnlicher Eintrag zur Komponente zwischen start und ende.
+
+    Hat die Komponente die übliche Interleaf-Struktur, zählt nur ihr eigener Inhalt.
+    Sonst wird in der Umgebung gesucht:
 
     Reihenfolge: 1. der erste Eintrag dahinter (so speichert Interleaf den Inhalt der Komponente),
     2. sonst der nächste Eintrag davor (Komponente am Satzende), 3. sonst die Vorlage "TT.MM.JJ".
     Formatwechsel zwischen den Zeichen werden vorher entfernt (nur in diesem Bereich).
     """
+    erkannt, eintrag = _eintrag_der_komponente(daten, ende)
+    if erkannt:
+        return eintrag
     vorlage: Optional[bytes] = None
     dahinter = _ohne_formatwechsel(daten[ende:ende + _FELD_FENSTER])
     for m in _EINTRAG_RE.finditer(dahinter):
@@ -121,30 +150,62 @@ def _naechster_eintrag(daten: bytes, start: int, ende: int) -> Optional[bytes]:
     return vorlage
 
 
+def _anzeigetext(eintrag: bytes) -> str:
+    # Markierte Buchstaben (+128) zurückwandeln, z. B. "TT.MM.J\xca" -> "TT.MM.JJ"
+    return bytes(b & 0x7F for b in eintrag).decode("ascii", "replace")
+
+
+def _sortiert(daten_texte: set[str]) -> list[str]:
+    return sorted(daten_texte, key=lambda t: parse_datum(t) or dt.date.min)
+
+
 def finde_datum(daten: bytes) -> DatumsInfo:
-    """Sucht das eingetragene Datum im Inhalt einer Interleaf-Datei."""
+    """Sucht das eingetragene Datum im Inhalt einer Interleaf-Datei.
+
+    Zwei Arten von Datumsstellen:
+    - "Erstellt:am" im Dokument: der EIGENE Stand des Dokuments (dort wird das Datum eingetragen).
+    - "X:Datum" in der Kopf-/Fußzeile: ZEIGT die Variable nur an. QuickSilver berechnet diesen Wert
+      beim Öffnen im Buch neu (z. B. mit dem Wert eines anderen Kapitels) und speichert ihn mit.
+    Deshalb hat der eigene Stand Vorrang; die Kopf-/Fußzeile dient nur als Ersatz.
+    Namen in Lisp-Texten (z. B. :variable-tag "Erstellt:am") zählen nicht.
+    """
     daten = daten.translate(_ENTMARKIEREN)
-    treffer: list[bytes] = []
-    platzhalter: list[str] = []
+    eigene: list[bytes] = []          # Daten aus "Erstellt:am"
+    eigene_platz: list[str] = []
+    anzeige: list[bytes] = []         # Daten aus "X:Datum"
+    anzeige_platz: list[str] = []
     felder = 0
     for feld in _FELD_NAME_RE.finditer(daten):
+        if feld.start() > 0 and daten[feld.start() - 1:feld.start()] == b'"':
+            continue                  # nur der Name in einem Lisp-Text, keine Komponente
         felder += 1
         eintrag = _naechster_eintrag(daten, feld.start(), feld.end())
         if eintrag is None:
             continue
+        ist_eigen = feld.group() == b"Erstellt:am"
         if _NUR_DATUM_RE.fullmatch(eintrag):
-            treffer.append(eintrag)
-        else:
-            # Markierte Buchstaben (+128) für die Anzeige zurückwandeln, z. B. "TT.MM.J\xca" -> "TT.MM.JJ"
-            platzhalter.append(bytes(b & 0x7F for b in eintrag).decode("ascii", "replace"))
+            (eigene if ist_eigen else anzeige).append(eintrag)
+        elif not _ist_vorlage(eintrag):
+            (eigene_platz if ist_eigen else anzeige_platz).append(_anzeigetext(eintrag))
 
-    # "TT.MM.JJ" steht als Vorlage in jeder Datei; nur ein anderer Platzhalter (z. B. xx.xx.xx)
-    # heißt "im Kopf-/Fußbereich ist ausdrücklich kein Datum eingetragen".
-    eigene_platzhalter = [p for p in dict.fromkeys(platzhalter) if p.upper() != _VORLAGE]
-    aus_text = False
-    if not treffer and not eigene_platzhalter:
-        treffer = [m.group(1) for m in _KURZ_RE.finditer(daten)]
-        aus_text = bool(treffer) and felder > 0
+    alle_daten = {t.decode("ascii") for t in eigene + anzeige}
+
+    # Reihenfolge: 1. eigener Stand ("Erstellt:am"), 2. Kopf-/Fußzeile ("X:Datum"), 3. ganzes Dokument
+    if eigene or eigene_platz:
+        treffer, platzhalter, quelle = eigene, eigene_platz, "eigen"
+    elif anzeige or anzeige_platz:
+        treffer, platzhalter, quelle = anzeige, anzeige_platz, "anzeige"
+    else:
+        treffer, platzhalter, quelle = [m.group(1) for m in _KURZ_RE.finditer(daten)], [], "text"
+
+    # Ein ausdrücklicher Platzhalter (z. B. xx.xx.xx) bedeutet: noch kein gültiger Stand,
+    # auch wenn an einer anderen Stelle noch ein altes Datum steht (steht dann im Hinweis).
+    if platzhalter:
+        fehler = ("kein Datum eingetragen, im Dokument steht "
+                  + ", ".join(f"„{p}“" for p in dict.fromkeys(platzhalter)))
+        if alle_daten:
+            fehler += "; an anderer Stelle steht noch " + ", ".join(_sortiert(alle_daten))
+        return DatumsInfo(fehler=fehler)
 
     gefunden: dict[dt.date, str] = {}
     for roh in treffer:
@@ -156,18 +217,18 @@ def finde_datum(daten: bytes) -> DatumsInfo:
     if gefunden:
         daten_sortiert = sorted(gefunden)
         neuestes = daten_sortiert[-1]
-        hinweis = ""
+        hinweise = []
         if len(daten_sortiert) > 1:
-            hinweis = "Mehrere Daten: " + ", ".join(gefunden[d] for d in daten_sortiert)
-        if aus_text:
-            hinweis = "Datum nicht an der Datums-Komponente, im Dokument gefunden" + (
-                f" ({hinweis})" if hinweis else "")
-        return DatumsInfo(gefunden[neuestes], neuestes, hinweis)
+            hinweise.append("Mehrere Daten: " + ", ".join(gefunden[d] for d in daten_sortiert))
+        if quelle == "eigen":
+            abweichend = _sortiert({t.decode("ascii") for t in anzeige} - {gefunden[neuestes]})
+            if abweichend:
+                hinweise.append("Kopf-/Fußzeile zeigt " + ", ".join(abweichend)
+                                + " (von QuickSilver übernommen, zählt nicht)")
+        elif quelle == "text" and felder:
+            hinweise.insert(0, "Datum nicht an der Datums-Komponente, im Dokument gefunden")
+        return DatumsInfo(gefunden[neuestes], neuestes, "; ".join(hinweise))
 
-    if platzhalter:
-        anzeigen = eigene_platzhalter or list(dict.fromkeys(platzhalter))
-        return DatumsInfo(fehler="kein Datum eingetragen, im Kopf-/Fußbereich steht "
-                                 + ", ".join(f"„{p}“" for p in anzeigen))
     grund = "Datumsfeld vorhanden, aber leer" if felder else "kein Datumsfeld"
     return DatumsInfo(fehler=f"gelesen ({len(daten) // 1024} KB), {grund}")
 
@@ -244,8 +305,11 @@ def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
 
 def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[str],
                          fortschritt: Optional[Fortschritt] = None,
-                         abbruch: Optional[Abbruch] = None) -> dict[str, list[str]]:
-    """Dateiname (klein) -> alle Fundstellen in den Pool-Ordnern, in der Reihenfolge der Ordner."""
+                         abbruch: Optional[Abbruch] = None,
+                         alt_menge: Optional[set[str]] = None) -> dict[str, list[str]]:
+    """Dateiname (klein) -> alle Fundstellen in den Pool-Ordnern, in der Reihenfolge der Ordner.
+    alt_menge: wird mit den Fundstellen in _ALT-Ordnern gefüllt (geprüft werden der Pool-Ordner
+    selbst und alles darunter, nicht die Ordner darüber)."""
     index: dict[str, list[str]] = {}
     gesehen: set[str] = set()   # gleiche Datei nicht doppelt, falls sich Ordner überschneiden
     for nr, ordner in enumerate(pool_ordner, start=1):
@@ -258,6 +322,10 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
                 continue
             gesehen.add(schluessel)
             index.setdefault(os.path.basename(pfad).lower(), []).append(pfad)
+            # Der Pool-Ordner selbst zählt mit (z. B. "…\\408_ALT.ilcab" als Pool-Ordner), höher liegende nicht
+            unter = os.path.join(os.path.basename(os.path.normpath(ordner)), os.path.relpath(pfad, ordner))
+            if alt_menge is not None and ist_alt_pfad(unter):
+                alt_menge.add(pfad)
     return index
 
 
@@ -346,7 +414,8 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
     melde = fortschritt or (lambda a, g, t: None)
     if isinstance(pool_ordner, str):
         pool_ordner = [pool_ordner]
-    pool_index = pool_index_erstellen(pool_ordner, rekursiv, muster, melde, abbruch)
+    alt_menge: set[str] = set()
+    pool_index = pool_index_erstellen(pool_ordner, rekursiv, muster, melde, abbruch, alt_menge)
 
     melde(0, 0, "Suche Dateien in deinem Ordner ...")
     meine = dateien_finden(mein_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien in deinem Ordner ...")
@@ -361,16 +430,50 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
             raise Abgebrochen()
         name = os.path.basename(pfad)
         melde(nr - 1, gesamt, f"Prüfe Datei {nr} von {gesamt}: {name}")
-        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower(), [])))
+        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower(), []), alt_menge))
 
     melde(gesamt, gesamt, "Fertig.")
     return ergebnisse
 
 
-def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) -> Ergebnis:
+# _ALT-Ordner: Name (ohne Interleaf-Endung wie .ilcab/.ilfdr/.ildrw) ist "alt" oder enthält "_ALT" als
+# eigenes Namensteil, z. B. "alt.ildrw", "408_ALT.ilcab", "_ALT.ilfdr", "_Alt_2019".
+# Nicht: "ALTERNATIV", "Altbestand", "Kap_ALTE".
+_ALT_RE = re.compile(r"(?:^|_)alt(?:$|_)", re.IGNORECASE)
+
+
+def ist_alt_pfad(pfad: str) -> bool:
+    """True, wenn die Datei in einem _ALT-Ordner liegt."""
+    for teil in re.split(r"[\\/]+", pfad)[:-1]:      # nur Ordner, nicht der Dateiname
+        stamm = re.sub(r"\.il[a-z]{2,4}$", "", teil, flags=re.IGNORECASE)
+        if _ALT_RE.search(stamm):
+            return True
+    return False
+
+
+def alt_zeilen(ergebnisse: Iterable["Ergebnis"]) -> list["Ergebnis"]:
+    """Dateien, die im Pool (auch) in einem _ALT-Ordner liegen: eine Zeile je Datei.
+    pool_pfad = erste Fundstelle in _ALT; Status/Pool-Datum = Vergleich mit dem aktuellen Pool."""
+    zeilen = []
+    for e in ergebnisse:
+        if not e.alt:
+            continue
+        ordner = os.path.dirname(e.alt[0]) + (f" (+{len(e.alt) - 1} weitere)" if len(e.alt) > 1 else "")
+        zusatz = "nur in _ALT" if e.status == NUR_ALT else "auch im aktuellen Pool"
+        zeilen.append(replace(e, pool_pfad=e.alt[0], hinweis=f"{ordner} – {zusatz}"))
+    return zeilen
+
+
+def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]],
+                     alt_menge: Optional[set[str]] = None) -> Ergebnis:
+    """Vergleicht die eigene Datei mit dem Pool. Kopien in _ALT-Ordnern zählen nicht
+    (_ALT wird nicht mehr gepflegt); sie werden nur in Ergebnis.alt vermerkt."""
     if isinstance(pool_pfade, str):
         pool_pfade = [pool_pfade]
-    pool_pfade = pool_pfade or []
+    alle = pool_pfade or []
+    ist_alt = (lambda p: p in alt_menge) if alt_menge is not None else ist_alt_pfad
+    alt = [p for p in alle if ist_alt(p)]
+    pool_pfade = [p for p in alle if not ist_alt(p)]
     pool_pfad = pool_pfade[0] if pool_pfade else None
     name = os.path.basename(mein_pfad)
     meins = datum_aus_datei(mein_pfad)
@@ -380,7 +483,7 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) ->
         hinweise.append(f"{len(pool_pfade)}× im Pool, verwendet: {os.path.dirname(pool_pfad)}")
 
     if not pool_pfad:
-        status = NICHT_IM_POOL
+        status = NUR_ALT if alt else NICHT_IM_POOL
     else:
         pool = datum_aus_datei(pool_pfad)
         if not meins.datum or not pool.datum:
@@ -400,6 +503,8 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) ->
         hinweise.append("Meine: " + meins.hinweis)
     if pool and pool.hinweis:
         hinweise.append("Pool: " + pool.hinweis)
+    if alt and pool_pfad:
+        hinweise.append(f"zusätzlich {len(alt)}× in _ALT (zählt nicht)")
 
     return Ergebnis(
         datei=name,
@@ -409,4 +514,5 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) ->
         hinweis=" | ".join(hinweise),
         pfad=mein_pfad,
         pool_pfad=pool_pfad or "",
+        alt=alt,
     )
