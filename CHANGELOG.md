@@ -1,6 +1,9 @@
 # Änderungen
 
 ## 1.0.4 (in Entwicklung, nightly)
+- Neu: Dateien, die im Pool in einem _ALT-Ordner liegen (z. B. „_ALT“, „_ALT.ilfdr“, „_Alt_2019“), werden
+  gesondert aufgeführt: Reiter „_ALT im Pool“ im Programm und Blatt „_ALT (n)“ in der Excel-/ODS-Liste,
+  eine Zeile je Fundstelle mit Datum und Ordner. Sie werden weiterhin mitverglichen; Hinweis „n× in _ALT“.
 - Behoben: Eigener Stand des Dokuments („Erstellt:am“) hat jetzt Vorrang vor der Anzeige in der
   Kopf-/Fußzeile („X:Datum“). QuickSilver schreibt dort beim Öffnen im Buch u. U. den Wert eines anderen
   Kapitels hinein (z. B. 15.06.12 statt 01.02.08). Abweichende Kopfzeilen-Daten stehen im Hinweis.

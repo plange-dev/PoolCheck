@@ -372,3 +372,47 @@ def test_name_im_lisp_text_zaehlt_nicht():
 
 def test_ohne_eigenes_datum_zaehlt_die_kopfzeile():
     assert core.finde_datum(VORLAGE + KOPF % b"17.01.25").text == "17.01.25"
+
+
+def test_alt_ordner_erkennen():
+    assert core.ist_alt_pfad(r"V:\pool\_ALT\x.ildoc")
+    assert core.ist_alt_pfad(r"V:\pool\_Alt.ilfdr\unter\x.ildoc")
+    assert core.ist_alt_pfad("/pool/_alt_2019/x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\Alt\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\Kap_ALT\x.ildoc")
+    assert not core.ist_alt_pfad(r"V:\pool\de.ildrw\_ALT.ildoc")     # Datei, kein Ordner
+
+
+def test_alt_fundstellen_werden_mitverglichen_und_aufgelistet(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
+    mein, pool = tmp_path / "mein", tmp_path / "pool"
+    (pool / "_ALT.ilfdr").mkdir(parents=True)
+    (pool / "Kap.ilfdr").mkdir()
+    mein.mkdir()
+    (mein / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "Kap.ilfdr" / "a.ildoc").write_bytes(datei(b"06.10.16"))
+    (pool / "_ALT.ilfdr" / "a.ildoc").write_bytes(datei(b"01.01.10"))
+    (mein / "b.ildoc").write_bytes(datei(b"01.01.20"))
+    (pool / "_ALT.ilfdr" / "b.ildoc").write_bytes(datei(b"01.01.20"))   # nur in _ALT: wird verglichen
+
+    ergebnis = {e.datei: e for e in core.vergleiche(str(mein), [str(pool)], ["*.ildoc"])}
+    assert ergebnis["a.ildoc"].status == core.GLEICH
+    assert ergebnis["b.ildoc"].status == core.GLEICH                       # mitverglichen
+    assert [d for _p, d in ergebnis["a.ildoc"].alt] == ["01.01.10"]
+    assert "1× in _ALT" in ergebnis["a.ildoc"].hinweis
+
+    zeilen = {z.datei: z for z in core.alt_zeilen(ergebnis.values())}
+    assert zeilen["a.ildoc"].status == core.MEINE_NEUER and zeilen["a.ildoc"].pool_datum == "01.01.10"
+    assert zeilen["b.ildoc"].hinweis == "für den Vergleich verwendet"
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(list(ergebnis.values()), str(pfad), str(mein), [str(pool)])
+    wb = load_workbook(pfad)
+    assert "_ALT (2)" in wb.sheetnames
+    kopf = [c.value for c in wb["_ALT (2)"][1]]
+    assert "_ALT-Datum" in kopf and "_ALT-Pfad" in kopf
+    werte = {z[0].value: z[1].value for z in wb["Übersicht"].iter_rows()}
+    assert werte["In _ALT gefunden"] == "2 Fundstelle(n) bei 2 Datei(en)"
+    export.exportiere(list(ergebnis.values()), str(tmp_path / "x.ods"), str(mein), [str(pool)])

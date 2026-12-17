@@ -37,7 +37,7 @@ SPALTEN = [
 NORMALE_SPALTEN = [s[0] for s in SPALTEN if s[0] != "quelle"]
 
 # Status-Kacheln über der Tabelle: (Filter, Beschriftung, Farbe). Klick zeigt nur diese Dateien.
-ALLE, ABWEICHUNGEN = "alle", "abweichungen"
+ALLE, ABWEICHUNGEN, ALT = "alle", "abweichungen", "_alt"
 KACHELN = [
     (ALLE, "Alle", "#ffffff"),
     (ABWEICHUNGEN, "Abweichungen", "#dfe7f1"),
@@ -46,6 +46,7 @@ KACHELN = [
     (core.NICHT_IM_POOL, core.NICHT_IM_POOL, "#e9ecef"),
     (core.KEIN_DATUM, core.KEIN_DATUM, "#e9ecef"),
     (core.GLEICH, core.GLEICH, "#d4edda"),
+    (ALT, "_ALT im Pool", "#e2d9f3"),   # Fundstellen in _ALT-Ordnern, eine Zeile je Fundstelle
 ]
 
 
@@ -451,13 +452,21 @@ class App(tk.Tk):
     def _tabelle_fuellen(self) -> None:
         self.tabelle.delete(*self.tabelle.get_children())
         schluessel, rueckwaerts = self.sortierung
-        zeilen = sorted(self.ergebnisse, key=lambda e: (str(getattr(e, schluessel)).lower(), e.datei.lower()),
+        ist_alt = self.filter == ALT
+        quelle = core.alt_zeilen(self.ergebnisse) if ist_alt else self.ergebnisse
+        zeilen = sorted(quelle, key=lambda e: (str(getattr(e, schluessel)).lower(), e.datei.lower()),
                         reverse=rueckwaerts)
         for i, e in enumerate(zeilen):
             if not self._passt_zum_filter(e):
                 continue
+            hinweis = e.hinweis
+            if ist_alt:   # Ordner der _ALT-Datei zeigen
+                hinweis = os.path.dirname(e.pool_pfad) + (f"  ({e.hinweis})" if e.hinweis else "")
             self.tabelle.insert("", "end", iid=str(i), tags=(e.status,),
-                                values=(e.datei, e.mein_datum, e.pool_datum, e.status, e.hinweis, e.quelle))
+                                values=(e.datei, e.mein_datum, e.pool_datum, e.status, hinweis, e.quelle))
+        # In der _ALT-Ansicht beziehen sich Datum und Hinweis auf die Datei im _ALT-Ordner
+        self.tabelle.heading("pool_datum", text="_ALT-Datum" if ist_alt else "Pool-Datum")
+        self.tabelle.heading("hinweis", text="_ALT-Ordner" if ist_alt else "Hinweis")
         self._zeilen = zeilen
         # Bei kombinierten Listen die Spalte "Quelle" zeigen und "Hinweis" dafür schmaler machen
         self.tabelle.configure(displaycolumns=list(NORMALE_SPALTEN) + (["quelle"] if self.kombi_quellen else []))
@@ -466,7 +475,7 @@ class App(tk.Tk):
 
     # ------------------------------------------------------- Status-Kacheln
     def _passt_zum_filter(self, e: core.Ergebnis) -> bool:
-        if self.filter == ALLE:
+        if self.filter in (ALLE, ALT):
             return True
         if self.filter == ABWEICHUNGEN:
             return e.status != core.GLEICH
@@ -479,6 +488,7 @@ class App(tk.Tk):
 
     def _kacheln_zeigen(self) -> None:
         anzahl = {s: 0 for s, _t, _f in KACHELN}
+        anzahl[ALT] = sum(len(e.alt) for e in self.ergebnisse)
         for e in self.ergebnisse:
             anzahl[ALLE] += 1
             if e.status != core.GLEICH:

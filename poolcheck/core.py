@@ -10,7 +10,7 @@ import datetime as dt
 import fnmatch
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Iterable, Optional, Union
 
 # --- Status-Texte -----------------------------------------------------------
@@ -60,6 +60,8 @@ class Ergebnis:
     pfad: str
     pool_pfad: str = ""
     quelle: str = ""      # nur bei kombinierten Listen: aus welcher Liste der Eintrag stammt
+    # Fundstellen der Datei in einem _ALT-Ordner im Pool: (Pfad, Datum oder "-")
+    alt: list[tuple[str, str]] = field(default_factory=list)
 
 
 # Fortschritt: (aktuell, gesamt, text). gesamt == 0 heißt: Anzahl noch unbekannt.
@@ -425,6 +427,39 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
     return ergebnisse
 
 
+ALT_ORDNER = "_alt"
+
+
+def ist_alt_pfad(pfad: str) -> bool:
+    """True, wenn die Datei in einem _ALT-Ordner liegt (auch "_ALT.ilfdr", "_Alt_2019" usw.)."""
+    for teil in re.split(r"[\\/]+", pfad)[:-1]:      # nur Ordner, nicht der Dateiname
+        if os.path.splitext(teil)[0].lower().startswith(ALT_ORDNER) or teil.lower().startswith(ALT_ORDNER):
+            return True
+    return False
+
+
+def _status(meins: Optional[dt.date], pool: Optional[dt.date]) -> str:
+    if not meins or not pool:
+        return KEIN_DATUM
+    if meins == pool:
+        return GLEICH
+    return POOL_NEUER if meins < pool else MEINE_NEUER
+
+
+def alt_zeilen(ergebnisse: Iterable["Ergebnis"]) -> list["Ergebnis"]:
+    """Eine Zeile je Fundstelle in einem _ALT-Ordner, verglichen mit der eigenen Datei.
+    pool_datum/pool_pfad beziehen sich dabei auf die _ALT-Datei."""
+    zeilen = []
+    for e in ergebnisse:
+        for pfad, datum in e.alt:
+            hinweis = "für den Vergleich verwendet" if pfad == e.pool_pfad else ""
+            zeilen.append(Ergebnis(
+                datei=e.datei, mein_datum=e.mein_datum, pool_datum=datum,
+                status=_status(parse_datum(e.mein_datum), parse_datum(datum)),
+                hinweis=hinweis, pfad=e.pfad, pool_pfad=pfad, quelle=e.quelle))
+    return zeilen
+
+
 def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) -> Ergebnis:
     if isinstance(pool_pfade, str):
         pool_pfade = [pool_pfade]
@@ -459,6 +494,15 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) ->
     if pool and pool.hinweis:
         hinweise.append("Pool: " + pool.hinweis)
 
+    # Fundstellen in _ALT-Ordnern (werden weiter mitverglichen, aber gesondert aufgelistet)
+    alt: list[tuple[str, str]] = []
+    for p in pool_pfade:
+        if ist_alt_pfad(p):
+            info = pool if (p == pool_pfad and pool is not None) else datum_aus_datei(p)
+            alt.append((p, info.text or "-"))
+    if alt:
+        hinweise.append(f"{len(alt)}× in _ALT")
+
     return Ergebnis(
         datei=name,
         mein_datum=meins.text or "-",
@@ -467,4 +511,5 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]]) ->
         hinweis=" | ".join(hinweise),
         pfad=mein_pfad,
         pool_pfad=pool_pfad or "",
+        alt=alt,
     )

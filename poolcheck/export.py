@@ -54,8 +54,12 @@ def ist_kombiniert(ergebnisse: list[core.Ergebnis]) -> bool:
     return any(e.quelle for e in ergebnisse)
 
 
-def _spalten(kombiniert: bool) -> list[tuple[str, int]]:
-    return SPALTEN + [QUELLE_SPALTE] if kombiniert else SPALTEN
+def _spalten(kombiniert: bool, alt: bool = False) -> list[tuple[str, int]]:
+    spalten = SPALTEN + [QUELLE_SPALTE] if kombiniert else list(SPALTEN)
+    if alt:   # Blatt "_ALT": Pool-Spalten beziehen sich auf die Datei im _ALT-Ordner
+        spalten = [("_ALT-Datum" if t == "Pool-Datum" else "_ALT-Pfad" if t == "Pool-Pfad" else t, b)
+                   for t, b in spalten]
+    return spalten
 
 
 def _vergleich_zeilen(ergebnisse: list[core.Ergebnis], kombiniert: bool = False
@@ -89,6 +93,10 @@ def _blaetter(ergebnisse: list[core.Ergebnis]) -> list[tuple[str, list[core.Erge
         inhalt = [e for e in ergebnisse if e.status == status]
         if inhalt:
             blaetter.append((_blattname(f"{status} ({len(inhalt)})"), inhalt))
+    # Fundstellen in _ALT-Ordnern im Pool: eine Zeile je Fundstelle
+    alt = core.alt_zeilen(ergebnisse)
+    if alt:
+        blaetter.append((_blattname(f"_ALT ({len(alt)})"), alt))
     return blaetter
 
 
@@ -122,6 +130,10 @@ def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[s
     ) + [
         ("Dateien gesamt", len(ergebnisse)),
         ("Abweichungen", abweichungen),
+    ] + (
+        [("In _ALT gefunden", f"{n} Fundstelle(n) bei {sum(1 for e in ergebnisse if e.alt)} Datei(en)")]
+        if (n := sum(len(e.alt) for e in ergebnisse)) else []
+    ) + [
     ] + [(status, zaehler.get(status, 0)) for status in FARBEN] + (
         [("Ausgeschlossen", f"{ausgeschlossen} Datei(en), nicht geprüft")] if ausgeschlossen else [])
 
@@ -173,7 +185,7 @@ def _xlsx(ergebnisse: list[core.Ergebnis], pfad: str, uebersicht: list[tuple[str
     wb.remove(wb.active)
     for blatt, inhalt in _blaetter(ergebnisse):
         ws = wb.create_sheet(blatt)
-        ws.append([titel for titel, _ in spalten])
+        ws.append([titel for titel, _ in _spalten(kombiniert, blatt.startswith("_ALT"))])
         for zelle in ws[1]:
             zelle.font = Font(bold=True, color="FFFFFF")
             zelle.fill = PatternFill("solid", fgColor=KOPF_FARBE)
@@ -275,7 +287,8 @@ def _ods(ergebnisse: list[core.Ergebnis], pfad: str, uebersicht: list[tuple[str,
         teile.append(f'<table:table table:name="{escape(blatt, {chr(34): "&quot;"})}">')
         teile += [f'<table:table-column table:style-name="co{i}"/>' for i in range(len(spalten))]
         teile.append("<table:table-header-rows><table:table-row>"
-                     + "".join(_ods_zelle(titel, "kopf") for titel, _ in spalten)
+                     + "".join(_ods_zelle(titel, "kopf")
+                               for titel, _ in _spalten(kombiniert, blatt.startswith("_ALT")))
                      + "</table:table-row></table:table-header-rows>")
         for werte, status in _vergleich_zeilen(inhalt, kombiniert):
             nr = status_nr.get(status, "")
