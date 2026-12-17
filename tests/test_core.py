@@ -439,21 +439,41 @@ def test_pool_ordner_selbst_ist_alt(tmp_path):
     assert e.status == core.NUR_ALT and len(e.alt) == 1
 
 
-def test_archivierte_auftraege_werden_nicht_durchsucht(tmp_path):
+def test_archivierte_auftraege_zaehlen_nicht_und_stehen_im_reiter_archiv(tmp_path):
+    from openpyxl import load_workbook
+    from poolcheck import export
+
     mein, pool = tmp_path / "mein", tmp_path / "pool"
-    mein.mkdir()
+    (mein / "Archivierte Aufträge").mkdir(parents=True)
     for unter in ("Archivierte Aufträge/707.ilcab", "ARCHIVIERTE AUFTRAEGE/708.ilcab", "Aktuell/707.ilcab"):
         (pool / unter).mkdir(parents=True)
     (mein / "a.ildoc").write_bytes(datei(b"01.01.20"))
     (mein / "b.ildoc").write_bytes(datei(b"01.01.20"))
+    (mein / "Archivierte Aufträge" / "x.ildoc").write_bytes(datei(b"01.01.20"))   # eigenes Archiv: nie
     (pool / "Archivierte Aufträge" / "707.ilcab" / "a.ildoc").write_bytes(datei(b"05.05.25"))
     (pool / "ARCHIVIERTE AUFTRAEGE" / "708.ilcab" / "b.ildoc").write_bytes(datei(b"05.05.25"))
     (pool / "Aktuell" / "707.ilcab" / "a.ildoc").write_bytes(datei(b"01.01.20"))
+
     ergebnis = {e.datei: e for e in core.vergleiche(str(mein), [str(pool)], ["*.ildoc"])}
-    assert ergebnis["a.ildoc"].status == core.GLEICH and "2×" not in ergebnis["a.ildoc"].hinweis
-    assert ergebnis["b.ildoc"].status == core.NICHT_IM_POOL
-    # Pool-Ordner, der selbst im Archiv liegt, wird übersprungen
+    assert set(ergebnis) == {"a.ildoc", "b.ildoc"}
+    assert ergebnis["a.ildoc"].status == core.GLEICH                     # Archiv-Kopie zählt nicht
+    assert "1× im Archiv (zählt nicht)" in ergebnis["a.ildoc"].hinweis
+    assert ergebnis["b.ildoc"].status == core.NUR_ARCHIV
+    zeilen = {z.datei: z.hinweis for z in core.archiv_zeilen(ergebnis.values())}
+    assert "auch im aktuellen Pool" in zeilen["a.ildoc"] and "nur im Archiv" in zeilen["b.ildoc"]
+
+    # Pool-Ordner, der selbst im Archiv liegt: Treffer sind "nur im Archiv"
     e = core.vergleiche(str(mein), [str(pool / "Archivierte Aufträge" / "707.ilcab")], ["*.ildoc"])
-    assert {x.status for x in e} == {core.NICHT_IM_POOL}
-    assert core.im_gesperrten_ordner(r"V:\Pool\Archivierte Auftraege\x\a.ildoc")
-    assert not core.im_gesperrten_ordner(r"V:\Pool\Archivierte\a.ildoc")
+    assert {x.datei: x.status for x in e}["a.ildoc"] == core.NUR_ARCHIV
+
+    pfad = tmp_path / "x.xlsx"
+    export.exportiere(list(ergebnis.values()), str(pfad), str(mein), [str(pool)])
+    wb = load_workbook(pfad)
+    assert "Archiv (2)" in wb.sheetnames
+    assert "Archiv-Ordner" in [c.value for c in wb["Archiv (2)"][1]]
+    assert "b.ildoc" not in [z[0] for z in wb["Vergleich"].iter_rows(values_only=True)]
+    werte = {z[0].value: z[1].value for z in wb["Übersicht"].iter_rows()}
+    assert werte["Dateien gesamt"] == 1
+    assert werte["Im Archiv gefunden"] == "2 Datei(en), davon 1 nur im Archiv (nicht verglichen)"
+    assert core.im_gesperrten_ordner(r"V:\\Pool\\Archivierte Auftraege\\x\\a.ildoc")
+    assert not core.im_gesperrten_ordner(r"V:\\Pool\\Archivierte\\a.ildoc")

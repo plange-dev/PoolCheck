@@ -54,10 +54,12 @@ def ist_kombiniert(ergebnisse: list[core.Ergebnis]) -> bool:
     return any(e.quelle for e in ergebnisse)
 
 
-def _spalten(kombiniert: bool, alt: bool = False) -> list[tuple[str, int]]:
+def _spalten(kombiniert: bool, blatt: str = "") -> list[tuple[str, int]]:
     spalten = SPALTEN + [QUELLE_SPALTE] if kombiniert else list(SPALTEN)
-    if alt:   # Blatt "_ALT": Pfad der Fundstelle im _ALT-Ordner, Hinweis = Ordner
-        spalten = [("_ALT-Pfad" if t == "Pool-Pfad" else "_ALT-Ordner" if t == "Hinweis" else t, b)
+    # Blätter "_ALT"/"Archiv": Pfad der Fundstelle, Hinweis = Ordner
+    praefix = "_ALT" if blatt.startswith("_ALT") else "Archiv" if blatt.startswith("Archiv") else ""
+    if praefix:
+        spalten = [(f"{praefix}-Pfad" if t == "Pool-Pfad" else f"{praefix}-Ordner" if t == "Hinweis" else t, b)
                    for t, b in spalten]
     return spalten
 
@@ -83,9 +85,10 @@ def _blaetter(ergebnisse: list[core.Ergebnis]) -> list[tuple[str, list[core.Erge
     """Normale Liste: "Vergleich" (alle). Kombinierte Liste: "Unterschiede" und "Alle".
     Danach je Status ein eigenes Blatt mit Anzahl im Namen, z. B. "Pool ist neuer (12)",
     damit man nicht filtern muss. Blätter ohne Einträge entfallen."""
-    # Dateien, die im Pool nur in _ALT liegen, erscheinen ausschließlich im Blatt "_ALT"
+    # Dateien, die im Pool nur in _ALT bzw. im Archiv liegen, erscheinen nur in den Blättern
+    # "_ALT" bzw. "Archiv"
     alle = ergebnisse
-    ergebnisse = [e for e in alle if e.status != core.NUR_ALT]
+    ergebnisse = [e for e in alle if e.status not in core.NICHT_VERGLICHEN]
     if ist_kombiniert(alle):
         blaetter = [("Unterschiede", [e for e in ergebnisse if e.status != core.GLEICH]), ("Alle", ergebnisse)]
     else:
@@ -100,6 +103,9 @@ def _blaetter(ergebnisse: list[core.Ergebnis]) -> list[tuple[str, list[core.Erge
     alt = core.alt_zeilen(alle)
     if alt:
         blaetter.append((_blattname(f"_ALT ({len(alt)})"), alt))
+    archiv = core.archiv_zeilen(alle)
+    if archiv:
+        blaetter.append((_blattname(f"Archiv ({len(archiv)})"), archiv))
     return blaetter
 
 
@@ -125,7 +131,9 @@ def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[s
         ]
     zaehler = Counter(e.status for e in ergebnisse)
     nur_alt = zaehler.get(core.NUR_ALT, 0)
-    verglichen = len(ergebnisse) - nur_alt
+    nur_archiv = zaehler.get(core.NUR_ARCHIV, 0)
+    verglichen = len(ergebnisse) - nur_alt - nur_archiv
+    im_archiv = sum(1 for e in ergebnisse if e.archiv)
     abweichungen = verglichen - zaehler.get(core.GLEICH, 0)
     in_alt = sum(1 for e in ergebnisse if e.alt)
     return [
@@ -139,6 +147,10 @@ def _uebersicht_zeilen(ergebnisse: list[core.Ergebnis], mein: str, pool: Union[s
     ] + (
         [("In _ALT gefunden", f"{in_alt} Datei(en), davon {nur_alt} nur in _ALT (nicht verglichen)")]
         if in_alt else []
+    ) + (
+        [("Im Archiv gefunden",
+          f"{im_archiv} Datei(en), davon {nur_archiv} nur im Archiv (nicht verglichen)")]
+        if im_archiv else []
     ) + [(status, zaehler.get(status, 0)) for status in FARBEN] + (
         [("Ausgeschlossen", f"{ausgeschlossen} Datei(en), nicht geprüft")] if ausgeschlossen else [])
 
@@ -190,7 +202,7 @@ def _xlsx(ergebnisse: list[core.Ergebnis], pfad: str, uebersicht: list[tuple[str
     wb.remove(wb.active)
     for blatt, inhalt in _blaetter(ergebnisse):
         ws = wb.create_sheet(blatt)
-        ws.append([titel for titel, _ in _spalten(kombiniert, blatt.startswith("_ALT"))])
+        ws.append([titel for titel, _ in _spalten(kombiniert, blatt)])
         for zelle in ws[1]:
             zelle.font = Font(bold=True, color="FFFFFF")
             zelle.fill = PatternFill("solid", fgColor=KOPF_FARBE)
@@ -293,7 +305,7 @@ def _ods(ergebnisse: list[core.Ergebnis], pfad: str, uebersicht: list[tuple[str,
         teile += [f'<table:table-column table:style-name="co{i}"/>' for i in range(len(spalten))]
         teile.append("<table:table-header-rows><table:table-row>"
                      + "".join(_ods_zelle(titel, "kopf")
-                               for titel, _ in _spalten(kombiniert, blatt.startswith("_ALT")))
+                               for titel, _ in _spalten(kombiniert, blatt))
                      + "</table:table-row></table:table-header-rows>")
         for werte, status in _vergleich_zeilen(inhalt, kombiniert):
             nr = status_nr.get(status, "")

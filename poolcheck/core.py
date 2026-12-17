@@ -20,6 +20,7 @@ POOL_NEUER = "Pool ist neuer"
 MEINE_NEUER = "Meine ist neuer"
 NICHT_IM_POOL = "Nicht im Pool"
 KEIN_DATUM = "Kein Datum gefunden"
+NUR_ARCHIV = "Nur im Archiv"    # im Pool nur in "Archivierte Aufträge": wird nicht verglichen
 NUR_ALT = "Nur in _ALT"          # im Pool nur in einem _ALT-Ordner: wird nicht verglichen
 
 # --- Suchmuster ---------------------------------------------------------------
@@ -64,6 +65,8 @@ class Ergebnis:
     quelle: str = ""      # nur bei kombinierten Listen: aus welcher Liste der Eintrag stammt
     # Fundstellen der Datei in _ALT-Ordnern im Pool (zählen nicht beim Vergleich)
     alt: list[str] = field(default_factory=list)
+    # Fundstellen in "Archivierte Aufträge" (zählen nicht beim Vergleich)
+    archiv: list[str] = field(default_factory=list)
 
 
 # Fortschritt: (aktuell, gesamt, text). gesamt == 0 heißt: Anzahl noch unbekannt.
@@ -300,7 +303,7 @@ def im_gesperrten_ordner(pfad: str) -> bool:
 def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
                    fortschritt: Optional[Fortschritt] = None,
                    abbruch: Optional[Abbruch] = None,
-                   beschreibung: str = "") -> list[str]:
+                   beschreibung: str = "", archiv_ueberspringen: bool = True) -> list[str]:
     ergebnis: list[str] = []
 
     def pruefe_abbruch() -> None:
@@ -311,7 +314,8 @@ def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
         for wurzel, unterordner, dateien in os.walk(ordner):
             pruefe_abbruch()
             # archivierte Aufträge gar nicht erst betreten
-            unterordner[:] = [u for u in unterordner if not ist_gesperrter_ordner(u)]
+            if archiv_ueberspringen:
+                unterordner[:] = [u for u in unterordner if not ist_gesperrter_ordner(u)]
             for name in dateien:
                 if _passt(name, muster):
                     ergebnis.append(os.path.join(wurzel, name))
@@ -328,19 +332,23 @@ def dateien_finden(ordner: str, rekursiv: bool, muster: list[str],
 def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[str],
                          fortschritt: Optional[Fortschritt] = None,
                          abbruch: Optional[Abbruch] = None,
-                         alt_menge: Optional[set[str]] = None) -> dict[str, list[str]]:
+                         alt_menge: Optional[set[str]] = None,
+                         archiv_menge: Optional[set[str]] = None) -> dict[str, list[str]]:
     """Dateiname (klein) -> alle Fundstellen in den Pool-Ordnern, in der Reihenfolge der Ordner.
     alt_menge: wird mit den Fundstellen in _ALT-Ordnern gefüllt (geprüft werden der Pool-Ordner
-    selbst und alles darunter, nicht die Ordner darüber)."""
+    selbst und alles darunter, nicht die Ordner darüber).
+    archiv_menge: wird mit den Fundstellen in "Archivierte Aufträge" gefüllt. Ohne archiv_menge
+    werden archivierte Aufträge gar nicht durchsucht."""
     index: dict[str, list[str]] = {}
     gesehen: set[str] = set()   # gleiche Datei nicht doppelt, falls sich Ordner überschneiden
     for nr, ordner in enumerate(pool_ordner, start=1):
-        if im_gesperrten_ordner(ordner):
+        if archiv_menge is None and im_gesperrten_ordner(ordner):
             continue          # Pool-Ordner liegt selbst in "Archivierte Aufträge"
         text = f"Suche Dateien im Pool ({nr} von {len(pool_ordner)}): {ordner}"
         if fortschritt:
             fortschritt(0, 0, text)
-        for pfad in dateien_finden(ordner, rekursiv, muster, fortschritt, abbruch, text):
+        for pfad in dateien_finden(ordner, rekursiv, muster, fortschritt, abbruch, text,
+                                   archiv_ueberspringen=archiv_menge is None):
             schluessel = pfad_schluessel(pfad)
             if schluessel in gesehen:
                 continue
@@ -348,7 +356,9 @@ def pool_index_erstellen(pool_ordner: list[str], rekursiv: bool, muster: list[st
             index.setdefault(os.path.basename(pfad).lower(), []).append(pfad)
             # Der Pool-Ordner selbst zählt mit (z. B. "…\\408_ALT.ilcab" als Pool-Ordner), höher liegende nicht
             unter = os.path.join(os.path.basename(os.path.normpath(ordner)), os.path.relpath(pfad, ordner))
-            if alt_menge is not None and ist_alt_pfad(unter):
+            if archiv_menge is not None and im_gesperrten_ordner(pfad):
+                archiv_menge.add(pfad)       # Archiv hat Vorrang vor _ALT
+            elif alt_menge is not None and ist_alt_pfad(unter):
                 alt_menge.add(pfad)
     return index
 
@@ -439,7 +449,8 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
     if isinstance(pool_ordner, str):
         pool_ordner = [pool_ordner]
     alt_menge: set[str] = set()
-    pool_index = pool_index_erstellen(pool_ordner, rekursiv, muster, melde, abbruch, alt_menge)
+    archiv_menge: set[str] = set()
+    pool_index = pool_index_erstellen(pool_ordner, rekursiv, muster, melde, abbruch, alt_menge, archiv_menge)
 
     melde(0, 0, "Suche Dateien in deinem Ordner ...")
     meine = dateien_finden(mein_ordner, rekursiv, muster, melde, abbruch, "Suche Dateien in deinem Ordner ...")
@@ -454,7 +465,7 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
             raise Abgebrochen()
         name = os.path.basename(pfad)
         melde(nr - 1, gesamt, f"Prüfe Datei {nr} von {gesamt}: {name}")
-        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower(), []), alt_menge))
+        ergebnisse.append(vergleiche_datei(pfad, pool_index.get(name.lower(), []), alt_menge, archiv_menge))
 
     melde(gesamt, gesamt, "Fertig.")
     return ergebnisse
@@ -475,29 +486,49 @@ def ist_alt_pfad(pfad: str) -> bool:
     return False
 
 
-def alt_zeilen(ergebnisse: Iterable["Ergebnis"]) -> list["Ergebnis"]:
-    """Dateien, die im Pool (auch) in einem _ALT-Ordner liegen: eine Zeile je Datei.
-    pool_pfad = erste Fundstelle in _ALT; Status/Pool-Datum = Vergleich mit dem aktuellen Pool."""
+def _sonder_zeilen(ergebnisse: Iterable["Ergebnis"], feld: str, nur_text: str) -> list["Ergebnis"]:
+    """Eine Zeile je Datei mit Fundstellen in ergebnis.<feld>; pool_pfad = erste Fundstelle.
+    Status/Pool-Datum bleiben der Vergleich mit dem aktuellen Pool."""
     zeilen = []
     for e in ergebnisse:
-        if not e.alt:
+        fundstellen = getattr(e, feld)
+        if not fundstellen:
             continue
-        ordner = os.path.dirname(e.alt[0]) + (f" (+{len(e.alt) - 1} weitere)" if len(e.alt) > 1 else "")
-        zusatz = "nur in _ALT" if e.status == NUR_ALT else "auch im aktuellen Pool"
-        zeilen.append(replace(e, pool_pfad=e.alt[0], hinweis=f"{ordner} – {zusatz}"))
+        ordner = os.path.dirname(fundstellen[0])
+        if len(fundstellen) > 1:
+            ordner += f" (+{len(fundstellen) - 1} weitere)"
+        zusatz = "auch im aktuellen Pool" if e.pool_pfad else nur_text
+        zeilen.append(replace(e, pool_pfad=fundstellen[0], hinweis=f"{ordner} – {zusatz}"))
     return zeilen
 
 
+def alt_zeilen(ergebnisse: Iterable["Ergebnis"]) -> list["Ergebnis"]:
+    """Dateien, die im Pool (auch) in einem _ALT-Ordner liegen."""
+    return _sonder_zeilen(ergebnisse, "alt", "nur in _ALT")
+
+
+def archiv_zeilen(ergebnisse: Iterable["Ergebnis"]) -> list["Ergebnis"]:
+    """Dateien, die im Pool (auch) in "Archivierte Aufträge" liegen."""
+    return _sonder_zeilen(ergebnisse, "archiv", "nur im Archiv")
+
+
+# Status von Dateien, die nur in den gesonderten Reitern/Blättern erscheinen
+NICHT_VERGLICHEN = {NUR_ALT, NUR_ARCHIV}
+
+
 def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]],
-                     alt_menge: Optional[set[str]] = None) -> Ergebnis:
+                     alt_menge: Optional[set[str]] = None,
+                     archiv_menge: Optional[set[str]] = None) -> Ergebnis:
     """Vergleicht die eigene Datei mit dem Pool. Kopien in _ALT-Ordnern zählen nicht
     (_ALT wird nicht mehr gepflegt); sie werden nur in Ergebnis.alt vermerkt."""
     if isinstance(pool_pfade, str):
         pool_pfade = [pool_pfade]
     alle = pool_pfade or []
+    ist_archiv = (lambda p: p in archiv_menge) if archiv_menge is not None else im_gesperrten_ordner
     ist_alt = (lambda p: p in alt_menge) if alt_menge is not None else ist_alt_pfad
-    alt = [p for p in alle if ist_alt(p)]
-    pool_pfade = [p for p in alle if not ist_alt(p)]
+    archiv = [p for p in alle if ist_archiv(p)]
+    alt = [p for p in alle if p not in archiv and ist_alt(p)]
+    pool_pfade = [p for p in alle if p not in archiv and p not in alt]
     pool_pfad = pool_pfade[0] if pool_pfade else None
     name = os.path.basename(mein_pfad)
     meins = datum_aus_datei(mein_pfad)
@@ -507,7 +538,7 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]],
         hinweise.append(f"{len(pool_pfade)}× im Pool, verwendet: {os.path.dirname(pool_pfad)}")
 
     if not pool_pfad:
-        status = NUR_ALT if alt else NICHT_IM_POOL
+        status = NUR_ALT if alt else NUR_ARCHIV if archiv else NICHT_IM_POOL
     else:
         pool = datum_aus_datei(pool_pfad)
         if not meins.datum or not pool.datum:
@@ -529,6 +560,8 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]],
         hinweise.append("Pool: " + pool.hinweis)
     if alt and pool_pfad:
         hinweise.append(f"zusätzlich {len(alt)}× in _ALT (zählt nicht)")
+    if archiv and pool_pfad:
+        hinweise.append(f"zusätzlich {len(archiv)}× im Archiv (zählt nicht)")
 
     return Ergebnis(
         datei=name,
@@ -539,4 +572,5 @@ def vergleiche_datei(mein_pfad: str, pool_pfade: Union[None, str, list[str]],
         pfad=mein_pfad,
         pool_pfad=pool_pfad or "",
         alt=alt,
+        archiv=archiv,
     )

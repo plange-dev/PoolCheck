@@ -26,6 +26,7 @@ FARBEN = {
     core.NICHT_IM_POOL: "#e9ecef",
     core.KEIN_DATUM: "#e9ecef",
     core.NUR_ALT: "#e2d9f3",
+    core.NUR_ARCHIV: "#ead9c6",
 }
 SPALTEN = [
     ("datei", "Datei", 260),
@@ -38,7 +39,7 @@ SPALTEN = [
 NORMALE_SPALTEN = [s[0] for s in SPALTEN if s[0] != "quelle"]
 
 # Status-Kacheln über der Tabelle: (Filter, Beschriftung, Farbe). Klick zeigt nur diese Dateien.
-ALLE, ABWEICHUNGEN, ALT = "alle", "abweichungen", "_alt"
+ALLE, ABWEICHUNGEN, ALT, ARCHIV = "alle", "abweichungen", "_alt", "archiv"
 KACHELN = [
     (ALLE, "Alle", "#ffffff"),
     (ABWEICHUNGEN, "Abweichungen", "#dfe7f1"),
@@ -47,7 +48,8 @@ KACHELN = [
     (core.NICHT_IM_POOL, core.NICHT_IM_POOL, "#e9ecef"),
     (core.KEIN_DATUM, core.KEIN_DATUM, "#e9ecef"),
     (core.GLEICH, core.GLEICH, "#d4edda"),
-    (ALT, "_ALT", "#e2d9f3"),   # Dateien, die im Pool in einem _ALT-Ordner liegen (eine Zeile je Datei)
+    (ALT, "_ALT", "#e2d9f3"),
+    (ARCHIV, "Archiv", "#ead9c6"),   # Dateien in "Archivierte Aufträge" (eine Zeile je Datei)   # Dateien, die im Pool in einem _ALT-Ordner liegen (eine Zeile je Datei)
 ]
 
 
@@ -334,10 +336,6 @@ class App(tk.Tk):
         if not pool:
             messagebox.showwarning(APP_NAME, "Bitte mindestens einen Pool-Ordner hinzufügen.", parent=self)
             return
-        gesperrt = [p for p in pool if core.im_gesperrten_ordner(p)]
-        if gesperrt:
-            messagebox.showinfo(APP_NAME, "Diese Pool-Ordner liegen in „Archivierte Aufträge“ und werden "
-                                "nicht durchsucht:\n\n" + "\n".join(gesperrt), parent=self)
         fehlend = [p for p in pool if not os.path.isdir(p)]
         if fehlend:
             messagebox.showwarning(APP_NAME, "Diese Pool-Ordner gibt es nicht oder sie sind nicht erreichbar:\n\n"
@@ -437,7 +435,8 @@ class App(tk.Tk):
             self.lbl_prozent.configure(text="100 %")
             self._tabelle_fuellen()
             nur_alt = sum(e.status == core.NUR_ALT for e in self.ergebnisse)
-            anzahl = len(self.ergebnisse) - nur_alt
+            nur_archiv = sum(e.status == core.NUR_ARCHIV for e in self.ergebnisse)
+            anzahl = len(self.ergebnisse) - nur_alt - nur_archiv
             gleich = sum(e.status == core.GLEICH for e in self.ergebnisse)
             neuer = sum(e.status == core.POOL_NEUER for e in self.ergebnisse)
             text = f"{gleich} von {anzahl} Dateien haben den gleichen Datumsstand."
@@ -445,6 +444,8 @@ class App(tk.Tk):
                 text += f"  {neuer} Datei(en) sind im Pool neuer."
             if nur_alt:
                 text += f"  {nur_alt} nur in _ALT (nicht verglichen)."
+            if nur_archiv:
+                text += f"  {nur_archiv} nur im Archiv (nicht verglichen)."
             text += f"  Dauer: {core.dauer_text(self.letzte_dauer)}."
             self.var_info.set(text)
             self.btn_speichern.configure(state="normal" if anzahl else "disabled")
@@ -461,7 +462,9 @@ class App(tk.Tk):
         self.tabelle.delete(*self.tabelle.get_children())
         schluessel, rueckwaerts = self.sortierung
         ist_alt = self.filter == ALT
-        quelle = core.alt_zeilen(self.ergebnisse) if ist_alt else self.ergebnisse
+        ist_archiv = self.filter == ARCHIV
+        quelle = (core.alt_zeilen(self.ergebnisse) if ist_alt else
+                  core.archiv_zeilen(self.ergebnisse) if ist_archiv else self.ergebnisse)
         zeilen = sorted(quelle, key=lambda e: (str(getattr(e, schluessel)).lower(), e.datei.lower()),
                         reverse=rueckwaerts)
         for i, e in enumerate(zeilen):
@@ -469,7 +472,8 @@ class App(tk.Tk):
                 continue
             self.tabelle.insert("", "end", iid=str(i), tags=(e.status,),
                                 values=(e.datei, e.mein_datum, e.pool_datum, e.status, e.hinweis, e.quelle))
-        self.tabelle.heading("hinweis", text="_ALT-Ordner" if ist_alt else "Hinweis")
+        self.tabelle.heading("hinweis", text="_ALT-Ordner" if ist_alt else
+                             "Archiv-Ordner" if ist_archiv else "Hinweis")
         self._zeilen = zeilen
         # Bei kombinierten Listen die Spalte "Quelle" zeigen und "Hinweis" dafür schmaler machen
         self.tabelle.configure(displaycolumns=list(NORMALE_SPALTEN) + (["quelle"] if self.kombi_quellen else []))
@@ -478,9 +482,9 @@ class App(tk.Tk):
 
     # ------------------------------------------------------- Status-Kacheln
     def _passt_zum_filter(self, e: core.Ergebnis) -> bool:
-        if self.filter == ALT:
+        if self.filter in (ALT, ARCHIV):
             return True
-        if e.status == core.NUR_ALT:      # nur im Reiter "_ALT"
+        if e.status in core.NICHT_VERGLICHEN:      # nur in den Reitern "_ALT" bzw. "Archiv"
             return False
         if self.filter == ALLE:
             return True
@@ -496,8 +500,9 @@ class App(tk.Tk):
     def _kacheln_zeigen(self) -> None:
         anzahl = {s: 0 for s, _t, _f in KACHELN}
         anzahl[ALT] = sum(1 for e in self.ergebnisse if e.alt)
+        anzahl[ARCHIV] = sum(1 for e in self.ergebnisse if e.archiv)
         for e in self.ergebnisse:
-            if e.status == core.NUR_ALT:
+            if e.status in core.NICHT_VERGLICHEN:
                 continue
             anzahl[ALLE] += 1
             if e.status != core.GLEICH:
