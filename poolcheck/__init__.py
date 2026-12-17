@@ -3,7 +3,7 @@ zwischen einem eigenen Ordner und einem Pool-Ordner."""
 
 # Einzige Stelle für die Versionsnummer. Vor jedem Release erhöhen
 # und denselben Wert als Git-Tag verwenden (z. B. v1.0.0).
-__version__ = "1.0.4"
+__version__ = "1.0.5"
 
 # Kanal: "stable" (Zweig main, normale Releases) oder "nightly" (Zweig nightly, Pre-Releases).
 # Beim Bauen schreibt build.bat beides in _build_info.py (nicht im Repository).
