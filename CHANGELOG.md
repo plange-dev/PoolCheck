@@ -1,7 +1,7 @@
 # Änderungen
 
 ## 1.0.4 (in Entwicklung, nightly)
-- Neu: _ALT-Ordner im Pool (Name enthält „_ALT“, z. B. „408_ALT.ilcab“, auch als Pool-Ordner selbst) werden
+- Neu: _ALT-Ordner im Pool (Name ist „alt“ oder enthält „_ALT“, z. B. „alt.ildrw“, „408_ALT.ilcab“, auch als Pool-Ordner selbst) werden
   nicht mehr gepflegt: Kopien dort zählen beim Vergleich nicht. Liegt eine Datei im Pool nur in _ALT,
   bekommt sie den Status „Nur in _ALT“ und erscheint nur im Reiter „_ALT“ bzw. im Blatt „_ALT (n)“
   (eine Zeile je Datei mit _ALT-Ordner), nicht unter Alle/Abweichungen/Nicht im Pool.

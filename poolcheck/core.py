@@ -436,16 +436,17 @@ def vergleiche(mein_ordner: str, pool_ordner: Union[str, list[str]], muster: lis
     return ergebnisse
 
 
-# _ALT-Ordner: Name (ohne Interleaf-Endung wie .ilcab/.ilfdr/.ildrw) enthält "_ALT" als eigenes
-# Namensteil, z. B. "408_ALT.ilcab", "_ALT.ilfdr", "_Alt_2019". Nicht: "Alt", "ALTERNATIV", "Kap_ALTE".
+# _ALT-Ordner: Name (ohne Interleaf-Endung wie .ilcab/.ilfdr/.ildrw) ist "alt" oder enthält "_ALT" als
+# eigenes Namensteil, z. B. "alt.ildrw", "408_ALT.ilcab", "_ALT.ilfdr", "_Alt_2019".
+# Nicht: "ALTERNATIV", "Altbestand", "Kap_ALTE".
 _ALT_RE = re.compile(r"(?:^|_)alt(?:$|_)", re.IGNORECASE)
 
 
 def ist_alt_pfad(pfad: str) -> bool:
     """True, wenn die Datei in einem _ALT-Ordner liegt."""
     for teil in re.split(r"[\\/]+", pfad)[:-1]:      # nur Ordner, nicht der Dateiname
-        stamm = re.sub(r"\.il[a-z]{3}$", "", teil, flags=re.IGNORECASE)
-        if "_" in stamm and _ALT_RE.search(stamm):
+        stamm = re.sub(r"\.il[a-z]{2,4}$", "", teil, flags=re.IGNORECASE)
+        if _ALT_RE.search(stamm):
             return True
     return False
 
